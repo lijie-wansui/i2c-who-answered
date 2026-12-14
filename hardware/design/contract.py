@@ -9,7 +9,7 @@ POWER, GND = "+3V3", "GND"
 VARIANTS = ("baseline", "swapped")
 SOURCES = [
     "https://www.st.com/resource/en/datasheet/stm32f103c8.pdf",
-    "https://www.st.com/resource/en/application_note/an2586-getting-started-with-stm32f10xxx-hardware-development-stmicroelectronics.pdf",
+    "https://www.st.com/resource/en/application_note/an2586-stm32-hardware-design-guidelines-stmicroelectronics.pdf",
     "https://www.ti.com/lit/ds/symlink/tca9548a.pdf",
     "https://www.ti.com/lit/ds/symlink/tmp102.pdf",
 ]

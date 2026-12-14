@@ -44,7 +44,9 @@ class Editor:
     @contextmanager
     def open(self, path):
         info = self.run("open", "--headless", "--path", str(path))
-        sid = info["sessionId"]
+        sid = info.get("sessionId")
+        if not sid or not info.get("headless") or Path(info.get("path", "")).resolve() != path.resolve():
+            raise RuntimeError("The editor did not return the requested headless project.")
 
         def call(src):
             return self.run("invoke", "--session", sid, "--timeout", "180000",
