@@ -1,0 +1,55 @@
+{
+  "target": "STM32F103xB",
+  "stage": "compile only",
+  "compiler": "arm-none-eabi-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614",
+  "cube": "FW.F1.1.8.7",
+  "flags": [
+    "-std=c11",
+    "-mcpu=cortex-m3",
+    "-mthumb",
+    "-DUSE_HAL_DRIVER",
+    "-DSTM32F103xB",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror"
+  ],
+  "files": [
+    {
+      "file": "acquire.c",
+      "sha256": "120e9101def3d2946919aa57605c9b1716f440b503b66391417e964e83da4802",
+      "undefined_symbols": [
+        "HAL_I2C_Master_Transmit",
+        "HAL_I2C_Mem_Read",
+        "hi2c1"
+      ]
+    },
+    {
+      "file": "correct.c",
+      "sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05",
+      "undefined_symbols": [
+        "HAL_I2C_Master_Transmit",
+        "HAL_I2C_Mem_Read",
+        "hi2c1"
+      ]
+    },
+    {
+      "file": "both.c",
+      "sha256": "2b6900002b218fb9cf11fe390527ce89ae72e9bc667e379e90c011c1e3958a43",
+      "undefined_symbols": [
+        "HAL_I2C_Master_Transmit",
+        "HAL_I2C_Mem_Read",
+        "hi2c1"
+      ]
+    },
+    {
+      "file": "off.c",
+      "sha256": "2df759dbc3e801f67bb780f6700d877f719233d8dfa81b610aa82bfb9a92c68c",
+      "undefined_symbols": [
+        "HAL_I2C_Master_Transmit",
+        "HAL_I2C_Mem_Read",
+        "hi2c1"
+      ]
+    }
+  ]
+}
