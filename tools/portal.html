@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<meta name="description" content="用嘉立创 EDA 原理图和 STM32 固件，追踪同地址传感器错读。六组离线回放，查看总线事务、源码与修复。">
+<meta name="description" content="用嘉立创 EDA 原理图和 STM32 固件，追踪同地址传感器错读。七组离线回放，可对照总线事务、源码与修复。">
 <title>谁在应答？ · I²C 诊断实验室</title>
 <style>
 :root{--ink:#10293c;--bg:#f2f6f8;--sub:#48657a;--teal:#006d66;--line:#d4e1e7;--mono:Consolas,monospace}
@@ -43,6 +43,10 @@ footer{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;justify-conte
 @media(max-width:920px){.hero{grid-template-columns:1fr 1.1fr;gap:18px}.grid{grid-template-columns:1fr 1fr}.diagram{padding:14px}.diagram-head span{font-size:12px}.section-heading{flex-wrap:wrap;gap:6px}.mark span{display:none}}
 @media(max-width:740px){.hero{grid-template-columns:1fr;padding:26px 0}.bar{min-height:60px}.links{gap:10px;font-size:13px}.links a:last-child{padding:6px 10px}.diagram svg{font-size:17px}.dim{font-size:15px}.intro{font-size:15px}.btn{padding:10px 16px}.actions{margin-top:16px}.meta{font-size:12px}.section-heading{display:block}.section-heading p{margin-top:4px}.mark{font-size:18px}.mark svg{width:29px}.caption{font-size:13px}.grid{gap:10px}}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.diagram-head{gap:8px}button{padding:5px 8px}.diagram-head span{font-size:11px}.links a:first-child{display:none}.meter{font-size:24px}}
+.same{background:#e6f2f1;border:1px solid #c0dcdb;border-radius:12px;padding:14px 20px;display:grid;grid-template-columns:1fr auto auto;gap:16px;align-items:center;margin:-5px 0 32px}
+.same h2{font-size:16px;margin-bottom:2px}.same p{color:#375765;font-size:14px}.same a{font-size:14px;color:var(--teal);font-weight:bold}.same button{border:1px solid #91bdb9;padding:8px 14px;color:#075954;font-size:14px;background:white;min-width:144px}.same button:hover{border-color:var(--teal)}.same button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+@media(max-width:800px){.same{grid-template-columns:auto 1fr;gap:10px 16px;padding:16px}.same>div{grid-column:span 2}.same button,.same a{font-size:13px}.same button{min-width:auto;padding:8px 10px}.same p{font-size:13px}}
+@media(max-width:360px){.same{gap:8px}.same a{font-size:12px}.same button{padding:7px}}
 </style>
 <header><div class="bar">
 <div class="mark"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#0f2637"/><path d="M8 17H14L20 10H26M14 17L20 24H26" stroke="#4ce4cd" fill="none" stroke-width="2.4"/><g fill="#fff"><circle cx="8" cy="17" r="2.8"/><circle cx="26" cy="10" r="2.8"/><circle cx="26" cy="24" r="2.8"/></g></svg>谁在应答？<span>I²C 诊断实验室</span></div>
@@ -75,6 +79,12 @@ footer{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;justify-conte
 <div class="caption" aria-live="polite"><code id="ack"></code><span id="outcome"></span></div>
 </div>
 </section>
+<section class="same" aria-label="同温对照">
+<div><h2>如果两边恰好都是 25 °C，还能发现错读吗？</h2>
+<p id="sameNote" aria-live="polite">切换到同温测试，再对照上图的修复前后。两次返回的字节也会完全相同。</p></div>
+<button id="same" type="button" aria-pressed="false">两路都设为 25 °C</button>
+<a href="equal/report.html">同温回放 ↗</a>
+</section>
 <div class="section-heading"><h2>复现实验</h2><p>5 组对照 · @@TOTAL@@ 条冷启动序列 · 另含 1 组模型修复</p></div>
 <div class="grid">
 <a class="card" href="missed/report.html"><span class="tag"><i>01</i>WRONG_DEVICE</span><span class="arrow">↗</span><h3>单独读都对，交替读出错</h3><p>先读左侧再读右侧。在第 @@LINE@@ 行，返回成功的读操作访问了错误的测点。</p><div class="outcome">@@MISSED@@ / 30 条序列暴露错读</div></a>
@@ -90,9 +100,22 @@ footer{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;justify-conte
 <script>
 const witness=@@TRACE@@;
 const el=id=>document.getElementById(id);
-const controls=document.querySelectorAll('button');
+const controls=document.querySelectorAll('.switch button');
+let current=0, same=false;
 function display(index) {
-  const row=witness.steps[index];
+  current=index;
+  const test=witness.equal[index];
+  const row={...witness.steps[index]};
+  const temps=same ? test.visible.map(r=>r.raw/16) : witness.temps;
+  if (same) {
+    row.temp=temps[1];
+    row.ref=test.actual[1][0];
+    row.ok=test.visible[1].status===0;
+    const bytes=test.bytes[1].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+    el('sameNote').textContent='两次都返回 HAL_OK 和字节 '+bytes+'。'+(index?'第二次选通 CH1，正确读到 U4。':'第二次没有切换，仍然是 U3 应答。');
+  } else {
+    el('sameNote').textContent='切换到同温测试，再对照上图的修复前后。两次返回的字节也会完全相同。';
+  }
   el('diagram').dataset.state=index?'ok':'error';
   controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
   el('mask').textContent='0x'+row.mask.toString(16).padStart(2,'0');
@@ -100,10 +123,16 @@ function display(index) {
   el('outcome').textContent='预期 '+row.target+'，实际 '+row.ref+' · 返回 '+row.temp+' °C';
   for(let i=0;i<2;i++){
     for (const prefix of ['c','p']) el(prefix+i).classList.toggle('selected',!!(row.mask & (1<<i)));
-    el('t'+i).textContent=witness.temps[i]+'°C';
+    el('t'+i).textContent=temps[i]+'°C';
   }
 }
 controls.forEach((b,i)=>b.addEventListener('click',()=>display(i)));
+el('same').addEventListener('click',()=> {
+  same=!same;
+  el('same').setAttribute('aria-pressed',String(same));
+  el('same').textContent=same?'恢复初始温度':'两路都设为 25 °C';
+  display(current);
+});
 display(0);
 </script>
 </html>

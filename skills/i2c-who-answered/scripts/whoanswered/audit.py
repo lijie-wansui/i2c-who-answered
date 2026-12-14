@@ -34,7 +34,8 @@ def input_snapshot(netlist: Path, source: Path, intent: str) -> dict:
 
 
 def record_case(fw, report, plan):
-    return replay(fw, report["topology"], plan.targets, plan.sequences)
+    return replay(fw, report["topology"], plan.targets, plan.sequences,
+                  Conditions(raw=tuple(report["stimulus_raw"])))
 
 
 def failures(cases):

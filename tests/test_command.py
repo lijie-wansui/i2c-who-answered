@@ -75,6 +75,19 @@ class CommandTests(unittest.TestCase):
         with self.assertRaises(ModelError):
             box.ask("plan", {"intent": "b"})
 
+    def test_set_equal_temperatures_and_reject_out_of_range(self):
+        args = ["check", "--netlist", ROOT / "hardware/baseline.enet", "--source", self.code,
+                "--entry", "read_temperature", "--targets", "U3", "U4", "--raw"]
+        bad = self.cli(*args, -2049, 2048)
+        self.assertEqual(bad.returncode, 2)
+        run = self.cli(*args, 400, 400)
+        self.assertEqual(run.returncode, 1, run.stderr)
+        path = Path(json.loads(run.stdout)["report"]).with_suffix(".json")
+        trial = json.loads(path.read_bytes())["before"]["cases"][0]
+        self.assertEqual(trial["verdict"], "WRONG_DEVICE")
+        self.assertEqual([r["raw"] for r in trial["results"]], [400, 400])
+        self.assertEqual([r["status"] for r in trial["results"]], [0, 0])
+
     def test_cli_inspect_is_read_only(self):
         before = sorted(self.work.iterdir())
         result = self.cli("inspect", "--netlist", self.net)

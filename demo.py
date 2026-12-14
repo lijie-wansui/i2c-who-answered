@@ -86,6 +86,34 @@ def matrix(inputs, out, cc):
     return result
 
 
+def blind_test(netlist: Path, fixed: str, out: Path, cc: str):
+    """Keep the observations equal and measure the change in physical provenance."""
+    sample = audit.input_snapshot(netlist, ROOT / "examples/firmware/acquire.c",
+                                  "左侧应读 U3，右侧应读 U4。两个测点都为 25 ℃。")
+    sample["stimulus_raw"] = [400, 400]
+    plan = Plan("read_temperature", ["U3", "U4"], [[0, 1]], "相同输入下复测原文件与已验证副本")
+    audit.baseline(sample, plan, cc)
+    audit.verify(sample, fixed, plan, cc)
+    rows = []
+    for stage in ("before", "after"):
+        case = sample[stage]["cases"][0]
+        observed = [{"status": r["status"], "raw": r["raw"]} for r in case["results"]]
+        reads = [event for event in case["events"] if event["op"] == "mem_read"]
+        rows.append({"visible": observed, "bytes": [event["reply"] for event in reads],
+                     "address7": [event["address"] >> 1 for event in reads],
+                     "actual": [event["responders"] for event in reads], "verdict": case["verdict"]})
+    for row in rows:
+        if (row["visible"] != [{"status": 0, "raw": 400}] * 2 or row["bytes"] != [[25, 0]] * 2
+                or row["address7"] != [0x48] * 2):
+            raise RuntimeError("两次读取的外部可见结果应完全相同")
+    if not (sample["verified"] and rows[0]["actual"] == [["U3"], ["U3"]]
+            and rows[1]["actual"] == [["U3"], ["U4"]]):
+        raise RuntimeError("同温对照未检测到预期的应答路径变化")
+    audit.save(sample, out)
+    print("EQUAL    25 C / 25 C  |  identical bytes, status and address  |  U3+U3 -> U3+U4", flush=True)
+    return rows
+
+
 def build(out, cc="gcc", fresh=False, cli=None):
     inputs = verify_inputs(out, fresh, cli)
     bench = matrix(inputs, out, cc)
@@ -98,7 +126,8 @@ def build(out, cc="gcc", fresh=False, cli=None):
         raise RuntimeError("Recorded expression patch did not pass independent verification")
     print(f"REPLAY   {audit_result['verdict']} | original tests {len(report['before']['cases'])}"
           f" | extra {verification['passed']}/{verification['total']}", flush=True)
-    totals = {"matrix": bench, "codex_replay": audit_result}
+    equal = blind_test(inputs["baseline"], report["after"]["code"], out / "equal", cc)
+    totals = {"matrix": bench, "codex_replay": audit_result, "equal": equal}
     write_json(out / "matrix.json", totals)
     page = (ROOT / "tools/portal.html").read_text(encoding="utf-8")
     values = {
@@ -116,6 +145,7 @@ def build(out, cc="gcc", fresh=False, cli=None):
                       "mask": read["mask"], "ok": read["status"] == 0,
                       "temp": round(case["results"][1]["raw"] / 16, 2)})
     witness = {"temps": [round(t / 16, 2) for t in report["stimulus_raw"]], "steps": steps}
+    witness["equal"] = equal
     page = page.replace("@@TRACE@@", json.dumps(witness).replace("<", r"\u003c"))
     for key, val in values.items():
         page = page.replace(f"@@{key}@@", escape(str(val)))

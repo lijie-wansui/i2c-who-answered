@@ -43,6 +43,8 @@ def parse_args(argv):
             cmd.add_argument("--targets", nargs=2, required=True, metavar=("LEFT", "RIGHT"), help="左右位号")
             cmd.add_argument("--candidate", type=Path, help="另外编译验证可信的人工修复副本")
             cmd.add_argument("--depth", type=int, choices=range(1, 7), help="穷举从 1 到该长度的左右序列")
+            cmd.add_argument("--raw", nargs=2, type=int, metavar=("LEFT", "RIGHT"),
+                             help="左右模拟温度，单位 1/16 ℃，范围 -2048 至 2047")
         else:
             cmd.add_argument("--intent", required=True, help="明确的测点约定和症状")
             cmd.add_argument("--repair", action="store_true", help="若有异常，提议并编译运行小范围表达式补丁副本")
@@ -100,6 +102,10 @@ def operate(args):
         report.update(board=args.project.stem, eda=meta)
     host = None
     if args.command == "check":
+        if args.raw is not None:
+            if any(not -2048 <= v <= 2047 for v in args.raw):
+                raise ValueError("--raw 需为两个 -2048 至 2047 的有符号整数")
+            report["stimulus_raw"] = args.raw
         plan = Plan(args.entry, args.targets, exhaustive(args.depth) if args.depth else audit.DEFAULT_TESTS,
                     "指定测点与入口，使用确定性测试")
         audit.baseline(report, plan, args.cc)
