@@ -24,9 +24,9 @@ static unsigned wa_receive(unsigned limit)
 }
 
 static HAL_StatusTypeDef wa_exchange(
-    const char *op, I2C_HandleTypeDef *bus, uint16_t address, uint16_t reg,
-    uint16_t width, uint8_t *data, uint16_t size, uint32_t timeout,
-    const char *file, int line, const char *func)
+    const char *file, int line, const char *func, const char *op,
+    I2C_HandleTypeDef *bus, uint16_t address, uint16_t reg, uint16_t width,
+    uint8_t *data, uint16_t size, uint32_t timeout)
 {
     (void)timeout;
     int reading = !strcmp(op, "rx") || !strcmp(op, "mem_read");
