@@ -154,8 +154,13 @@ def main(argv=None):
         return 2
 
 
-if __name__ == "__main__":
+def utf8_console():
+    """Keep piped paths, diagnostics and JSON readable on legacy Windows code pages."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+if __name__ == "__main__":
+    utf8_console()
     raise SystemExit(main())

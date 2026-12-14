@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.model_eval import TASKS, Recorded, new_folder, run_task
+from who import utf8_console
 from whoanswered import audit
 from whoanswered.model import write_json
 import demo
@@ -89,6 +90,7 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_console()
     try:
         main()
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as failure:

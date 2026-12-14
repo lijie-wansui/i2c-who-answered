@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from install import SOURCE, files
 from demo import build
-from who import new_folder
+from who import new_folder, utf8_console
 
 NAME = "i2c-who-answered"
 
@@ -67,6 +67,7 @@ def bundle(dest, media, cc):
 
 
 if __name__ == "__main__":
+    utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--media", type=Path, help="optional directory of approved video assets")

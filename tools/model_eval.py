@@ -12,7 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/i2c-who-answered/scripts"))
 
-from who import new_folder
+from who import new_folder, utf8_console
 from whoanswered import audit
 from whoanswered.decisions import Clarify
 from whoanswered.model import Codex, ModelError, SCHEMAS, digest, encode, prompt, write_json
@@ -115,4 +115,5 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_console()
     main()

@@ -12,7 +12,7 @@ import sys
 
 from tools.model_eval import ROOT, TASKS, run_task
 from hardware.design.contract import check
-from who import new_folder
+from who import new_folder, utf8_console
 from whoanswered import audit, eda
 from whoanswered.bus import exhaustive
 from whoanswered.decisions import Plan
@@ -175,4 +175,5 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_console()
     raise SystemExit(main())

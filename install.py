@@ -37,6 +37,9 @@ def install(parent: Path):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     args = argparse.ArgumentParser(description=__doc__)
     default = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "skills"
     args.add_argument("--dest", type=Path, default=default, help="技能父目录，默认使用当前用户的 Codex skills")
