@@ -275,6 +275,7 @@ function records() {
   const kind = state.injection ? "副本 · "+state.injection.name : state.stage === "before" ? "原始固件" : "修复副本";
   contents.push(el("h3","",kind+" · "+test().name),run);
   if (report.plan_reason) contents.push(el("h3","","用例设计"),el("p","note",report.plan_reason));
+  if (report.error) contents.push(el("h3","","本轮验证未完成"),el("p","note",report.error));
   if (report.analysis) contents.push(el("h3","","模型诊断 · 原始固件"),el("p","note",report.analysis));
   const info = [["工程",report.board],["源文件",report.source],["函数",report.entry],
     ["模型",report.model || "未记录"],["网表 SHA-256",report.netlist_sha256],

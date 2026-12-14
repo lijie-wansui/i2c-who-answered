@@ -26,7 +26,9 @@ class Planning(unittest.TestCase):
         for intent in ("左 IC5", "左 IC5，右 IC5", "左 IC5，左 IC2，右 IC2", "左 IC2 或 IC5，右 IC5",
                        "左侧不是 IC2，右侧 IC5", "左右接 IC2 和 IC5", "左侧 IC20，右侧 IC5",
                        "左 IC5？右 IC2？", "左 IC5，右 IC2，实际对应关系待确认",
-                       "left IC5, right IC2. Not sure.", "左侧读到了 IC2，右侧实际读 IC5"):
+                       "left IC5, right IC2. Not sure.", "左侧读到了 IC2，右侧实际读 IC5",
+                       "左侧读到 IC2，右侧读到 IC5。左右应读谁还没确认。",
+                       "左侧显示 IC2，右侧显示 IC5，可能反了。", "左 IC2，右 IC5。未确认。"):
             with self.subTest(intent=intent), self.assertRaises(Clarify):
                 mapping(intent, self.top)
         with self.assertRaises(Clarify):

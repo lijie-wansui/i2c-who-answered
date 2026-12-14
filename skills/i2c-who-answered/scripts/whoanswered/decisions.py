@@ -39,7 +39,7 @@ def mapping(intent: str, topology: dict) -> list[str]:
     # A label and a ref must occur together. Do not bind a ref from the next
     # clause, or accept uncertain / negative statements as positive evidence.
     by_side = [set(), set()]
-    if re.search(r"待确认|尚未确认|未确定|不确定|不清楚|未核实|不明确|待核对|"
+    if re.search(r"待确认|未确认|没确认|没有确认|未确定|不确定|不清楚|未核实|不明确|待核对|没定|"
                  r"\b(?:uncertain|unsure|unknown|unconfirmed|not sure|to be confirmed)\b", intent, re.I):
         raise Clarify(message)
     clauses = re.split(r"[，,、。；;\n！!]|(?<=[？?])|(?<=[a-zA-Z0-9])(?=[左右])"
@@ -52,8 +52,10 @@ def mapping(intent: str, topology: dict) -> list[str]:
         if not labels or not refs:
             continue
         # An observation such as "右侧也读到了 U3" cannot establish intent.
-        if re.search(r"也读到|实际读|却读|总读|读到了|误读|"
-                     r"\b(?:actually|observed|returned|instead)\b", clause, re.I):
+        if re.search(r"也读到|实际读|却读|总读|读到|显示|误读|读出|"
+                     r"\b(?:actually|observed|returned|instead|reports|shows)\b", clause, re.I) and not re.search(
+                         r"应当|应该|应读|预期|须读|期望|需要|应显示", clause
+                     ):
             continue
         if len(labels) != 1 or len(refs) != 1 or re.search(
             r"不|非|错|可能|大概|猜|或|吗|是否|也许|[？?]|"

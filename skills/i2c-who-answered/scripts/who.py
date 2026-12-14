@@ -110,7 +110,14 @@ def operate(args):
                     "指定测点与入口，使用确定性测试")
         audit.baseline(report, plan, args.cc)
         if args.candidate:
-            audit.verify(report, args.candidate.read_text(encoding="utf-8-sig"), plan, args.cc)
+            try:
+                audit.verify(report, args.candidate.read_text(encoding="utf-8-sig"), plan, args.cc)
+            except (OSError, ValueError, RunnerError) as exc:
+                detail = str(exc).replace(report["source"] + ":", args.candidate.name + ":")
+                report["error"] = f"候选 {args.candidate.name} 未能完成验证。{detail}"
+                write_json(out / "decision.json", {"type": type(exc).__name__, "reason": report["error"]})
+                audit.save(report, out)
+                raise ValueError(f"{report['error']}\n原始回放已保留在 {out / 'report.html'}") from exc
     else:
         host = Mailbox(args.mailbox) if args.mailbox else Codex(args.model)
         try:
@@ -119,7 +126,7 @@ def operate(args):
             if host.history:
                 write_json(out / "model.json", host.history)
             if "cases" in report["before"] and not isinstance(exc, Pending):
-                report["analysis"] = str(exc)
+                report["error"] = str(exc)
                 audit.save(report, out)
             elif "cases" in report["before"]:
                 write_json(out / "awaiting-repair.json", audit.summary(report))

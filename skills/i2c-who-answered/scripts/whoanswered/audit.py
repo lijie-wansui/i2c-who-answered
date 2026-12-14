@@ -142,7 +142,7 @@ def summary(report: dict) -> dict:
     before = report["before"]["cases"]
     after = report["after"]
     problems = failures(before)
-    verdict = ("VERIFIED" if report["verified"] else "NOT_VERIFIED" if after
+    verdict = ("VERIFIED" if report["verified"] else "NOT_VERIFIED" if after or report.get("error")
                else problems[0]["verdict"] if problems else "PASS")
     return {
         "verdict": verdict,

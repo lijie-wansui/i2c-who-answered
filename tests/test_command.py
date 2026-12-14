@@ -95,6 +95,20 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["topology"]["mux"]["address"], 0x75)
         self.assertEqual(before, sorted(self.work.iterdir()))
 
+    def test_invalid_candidate_preserves_baseline_and_reports_its_own_name(self):
+        bad = self.work / "candidate-error.c"
+        bad.write_text(self.code.read_text().replace("cached_side &&", "missing_value &&"), encoding="utf-8")
+        out = self.work / "diagnosis"
+        run = self.cli("check", "--netlist", ROOT / "hardware/baseline.enet", "--source", self.code,
+                       "--entry", "read_temperature", "--targets", "U3", "U4", "--out", out, "--candidate", bad)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn(bad.name, run.stderr)
+        self.assertTrue((out / "report.html").is_file())
+        self.assertFalse((out / "verified").exists())
+        summary = json.loads((out / "summary.json").read_bytes())
+        self.assertEqual(summary["verdict"], "NOT_VERIFIED")
+        self.assertEqual(summary["before"]["WRONG_DEVICE"], 2)
+
     def test_wrong_mux_and_no_overwrite(self):
         out = self.work / "result"
         out.mkdir()
