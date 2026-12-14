@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from base64 import b64encode
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -27,6 +28,25 @@ def pack(target: Path, entries: dict):
     with ZipFile(target) as archive:
         if archive.testzip() or set(archive.namelist()) != set(entries):
             raise ValueError(f"Zip verification failed: {target.name}")
+
+
+def decorate_site(site: Path):
+    """Keep the stand-alone reports intact. Add only site-specific navigation."""
+    brand = (ROOT / "tools/portal.html").read_text(encoding="utf-8")
+    svg = brand[brand.index("<svg "):brand.index("</svg>") + 6]
+    icon = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
+    data = b64encode(icon.encode()).decode("ascii")
+    link = f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{data}">'
+    for file in site.rglob("*.html"):
+        page = file.read_text(encoding="utf-8")
+        if '<link rel="icon"' in page:
+            continue
+        page = page.replace("<title>", link + "\n<title>", 1)
+        if file.name == "report.html":
+            page = page.replace('<div class="brand">',
+                                '<div class="brand"><a href="../index.html" title="返回实验首页" '
+                                'aria-label="返回实验首页">', 1).replace("</svg>", "</svg></a>", 1)
+        file.write_text(page, encoding="utf-8", newline="\n")
 
 
 def bundle(dest, media, cc):
@@ -59,6 +79,7 @@ def bundle(dest, media, cc):
             raise ValueError("Portal template changed")
         (site / "index.html").write_text(page.replace("<!-- WATCH -->", button), encoding="utf-8", newline="\n")
 
+    decorate_site(site)
     (site / ".nojekyll").touch()
     shutil.copyfile(ROOT / "LICENSE", site / "LICENSE")
     checksums = "".join(f"{sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(release.iterdir()))
