@@ -111,15 +111,21 @@ def operate(args):
         except (Pending, Clarify, Rejected, ModelError, RunnerError) as exc:
             if host.history:
                 write_json(out / "model.json", host.history)
-            if "cases" in report["before"]:
+            if "cases" in report["before"] and not isinstance(exc, Pending):
                 report["analysis"] = str(exc)
                 audit.save(report, out)
+            elif "cases" in report["before"]:
+                write_json(out / "awaiting-repair.json", audit.summary(report))
             write_json(out / "decision.json", {"type": type(exc).__name__, "reason": str(exc)})
             print(f"本轮记录 {out}", file=sys.stderr)
             raise
     audit.save(report, out, host.history if host else None)
     result = audit.summary(report)
-    emit({**result, "report": str(out / "report.html")})
+    result["report"] = str((out / "report.html").resolve())
+    if report["verified"]:
+        result["verified_copy"] = str((out / "verified" / report["source"]).resolve())
+        result["patch"] = str((out / "verified/repair.diff").resolve())
+    emit(result)
     return 0 if result["verdict"] in {"PASS", "VERIFIED"} else 1
 
 
