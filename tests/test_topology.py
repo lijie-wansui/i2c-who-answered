@@ -81,6 +81,19 @@ class TopologyTests(unittest.TestCase):
                 change(doc, comp, pin, value)
                 extract(doc)
 
+    def test_reject_conflicting_rails_across_all_branches(self):
+        for comp, pin, net in [("a", "V+", "c"), ("a", "V+", "CH0_D"),
+                               ("a", "V+", "neg"), ("mux", "RESET", "r")]:
+            with self.subTest(comp=comp, pin=pin, net=net), self.assertRaises(TopologyError):
+                doc = fixture()
+                change(doc, comp, pin, net)
+                extract(doc)
+        for comp, name, net in [("cpu", "VSS_2", "q"), ("cpu", "VDDA", "d"), ("b", "ALERT", "r")]:
+            doc = fixture()
+            doc["components"][comp]["pinInfoMap"][88] = {"name": name, "net": net}
+            with self.subTest(name=name), self.assertRaises(TopologyError):
+                extract(doc)
+
     def test_duplicate_ref_or_json_key(self):
         doc = fixture()
         doc["components"]["a"]["props"]["Designator"] = "ic2"

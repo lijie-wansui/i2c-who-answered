@@ -155,6 +155,15 @@ def extract(doc: dict) -> dict:
             raise TopologyError(f"{switch.ref} CH{channel} 网络短接或与其他支路重合")
         used.update((data, clock))
         branches[data, clock] = channel
+    # Power rails need not share a name across parts. They must never double
+    # as a bus line, including lines on the *other* branch or the upstream bus.
+    signals = used.difference(rails)
+    grounds, positive = {rails[0]}, {rails[1]}
+    for pin, (_, net) in cpu.pins.items():
+        if net and re.fullmatch(r"VSS(?:A|_?\d+)?", pin):
+            grounds.add(net)
+        if net and re.fullmatch(r"VDD(?:A|_?\d+)?|VBAT", pin):
+            positive.add(net)
     nodes = []
     for sensor in sensors:
         data, clock = sensor.net("SDA"), sensor.net("SCL")
@@ -162,10 +171,19 @@ def extract(doc: dict) -> dict:
         if channel is None:
             raise TopologyError(f"{sensor.ref} 的 SDA={data} 与 SCL={clock} 未同时接到 {switch.ref} 的同一通道")
         power = sensor.supply("V+")
-        if len(set(power + (data, clock))) < 4:
-            raise TopologyError(f"{sensor.ref} 信号线与电源网络重合")
+        grounds.add(power[0])
+        positive.add(power[1])
+        if sensor.net("ALERT", required=False) in signals:
+            raise TopologyError(f"{sensor.ref}.ALERT 与总线信号线重合")
         addr = 0x48 + sensor.address_index("ADD0", power + (data, clock))
         nodes.append(dict(sensor.info(), address=addr, channel=channel, sda=data,
                           scl=clock, add0=sensor.net("ADD0")))
+
+    if signals & (grounds | positive):
+        raise TopologyError("总线信号线与器件供电或地网络重合")
+    if grounds & positive:
+        raise TopologyError("电源与地网络重合，无法判断地址脚电平")
+    if reset in signals | grounds:
+        raise TopologyError(f"{switch.ref}.RESET 与总线或地网络重合，无法确认开关状态")
 
     return {"mcu": mcu, "mux": mux, "sensors": nodes}
