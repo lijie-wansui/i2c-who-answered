@@ -1,0 +1,4 @@
+interface:
+  display_name: "谁在应答？"
+  short_description: "从嘉立创原理图和 STM32 固件定位同地址传感器错读，回放验证修复"
+  default_prompt: "用 $i2c-who-answered 检查这份嘉立创工程和 STM32 采集代码，定位实际应答器件，在副本验证修复。"
