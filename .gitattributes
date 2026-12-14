@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.eprj3 -text
+*.esch2 -text
+*.epcb2 -text
+*.epan2 -text
+*.ecfg -text
+*.enet -text
+*.png binary
+*.jpg binary
