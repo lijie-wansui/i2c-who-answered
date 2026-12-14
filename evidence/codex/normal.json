@@ -1,0 +1,82 @@
+{
+  "source_sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05",
+  "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+  "task": {
+    "name": "normal",
+    "board": "baseline",
+    "source": "correct",
+    "expected": "PASS",
+    "repair": true,
+    "intent": "左侧应读 U3，右侧应读 U4。请检查实际应答的器件，找出首个不一致的调用。"
+  },
+  "started_utc": "2026-12-14T12:28:17Z",
+  "history": [
+    {
+      "stage": "plan",
+      "provider": "OpenAI",
+      "model": "gpt-6.3-astra",
+      "cli": "codex-cli 0.177.4",
+      "seconds": 10.33,
+      "prompt_sha256": "ed540c31b4715e89ba17365a969dab1ce99f1316b152498148cccbdc25d411d0",
+      "schema_sha256": "d85994ed119f627db0ab892eb792fafd11c99297d6c0ea2b0acb90105010c4dc",
+      "answer": {
+        "action": "test",
+        "entry": "read_temperature",
+        "targets": [
+          "U3",
+          "U4"
+        ],
+        "sequences": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1,
+            0
+          ]
+        ],
+        "reason": "用户明确指定左侧 U3、右侧 U4，网表显示两者地址均为 0x48，分别连接 U2 的通道 0 和 1。固件通过 1U << side 选择通道，并用 cached_side 缓存上次选择，测试覆盖冷启动单读、双向切换、连续同侧读取及交替读取，以定位首个应答器件不一致的调用。"
+      }
+    }
+  ],
+  "result": {
+    "verdict": "PASS",
+    "before": {
+      "PASS": 8
+    },
+    "after": null,
+    "first_difference": null,
+    "additional": null
+  }
+}

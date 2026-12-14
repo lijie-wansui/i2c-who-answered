@@ -1,0 +1,28 @@
+{
+  "target": "STM32F103xB",
+  "stage": "compile only",
+  "compiler": "arm-none-eabi-gcc (Arm GNU Toolchain 13.3.Rel1 (Build arm-13.24)) 13.3.1 20240614",
+  "cube": "FW.F1.1.8.7",
+  "flags": [
+    "-std=c11",
+    "-mcpu=cortex-m3",
+    "-mthumb",
+    "-DUSE_HAL_DRIVER",
+    "-DSTM32F103xB",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror"
+  ],
+  "files": [
+    {
+      "file": "acquire.c",
+      "sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05",
+      "undefined_symbols": [
+        "HAL_I2C_Master_Transmit",
+        "HAL_I2C_Mem_Read",
+        "hi2c1"
+      ]
+    }
+  ]
+}

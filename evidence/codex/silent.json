@@ -1,0 +1,95 @@
+{
+  "source_sha256": "2df759dbc3e801f67bb780f6700d877f719233d8dfa81b610aa82bfb9a92c68c",
+  "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+  "task": {
+    "name": "silent",
+    "board": "baseline",
+    "source": "off",
+    "expected": "NO_ACK",
+    "repair": false,
+    "intent": "左侧应读 U3，右侧应读 U4。请检查实际应答的器件，找出首个不一致的调用。"
+  },
+  "started_utc": "2026-12-14T12:28:40Z",
+  "history": [
+    {
+      "stage": "plan",
+      "provider": "OpenAI",
+      "model": "gpt-6.3-astra",
+      "cli": "codex-cli 0.177.4",
+      "seconds": 14.12,
+      "prompt_sha256": "897b875120054b350bf52053580f82d4d2d61b3620bda66dfac9607b3f8e8067",
+      "schema_sha256": "d85994ed119f627db0ab892eb792fafd11c99297d6c0ea2b0acb90105010c4dc",
+      "answer": {
+        "action": "test",
+        "entry": "read_temperature",
+        "targets": [
+          "U3",
+          "U4"
+        ],
+        "sequences": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            1
+          ]
+        ],
+        "reason": "用户明确指定左侧 U3、右侧 U4，分别连接 U2 的通道 0 和 1，地址均为 0x48。固件每次均向 U2 写入 0x00，关闭全部通道，因此预计首次采样即无传感器应答。重复和交替采样可进一步检查通道状态对后续调用的影响。"
+      }
+    }
+  ],
+  "result": {
+    "verdict": "NO_ACK",
+    "before": {
+      "NO_ACK": 8
+    },
+    "after": null,
+    "first_difference": {
+      "step": 0,
+      "op": "mem_read",
+      "address": 144,
+      "reg": 0,
+      "reg_size": 1,
+      "size": 2,
+      "data": [],
+      "file": "off.c",
+      "line": 22,
+      "func": "read_temperature",
+      "mask_before": 0,
+      "mask": 0,
+      "expected": "U3",
+      "responders": [],
+      "status": 1,
+      "reply": [],
+      "verdict": "NO_ACK",
+      "detail": "掩码 0x00 下没有可见的 0x48 传感器"
+    },
+    "additional": null
+  }
+}

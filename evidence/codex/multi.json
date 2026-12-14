@@ -1,0 +1,101 @@
+{
+  "source_sha256": "2b6900002b218fb9cf11fe390527ce89ae72e9bc667e379e90c011c1e3958a43",
+  "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+  "task": {
+    "name": "multi",
+    "board": "baseline",
+    "source": "both",
+    "expected": "MULTIPLE",
+    "repair": false,
+    "intent": "左侧应读 U3，右侧应读 U4。请检查实际应答的器件，找出首个不一致的调用。"
+  },
+  "started_utc": "2026-12-14T12:28:28Z",
+  "history": [
+    {
+      "stage": "plan",
+      "provider": "OpenAI",
+      "model": "gpt-6.3-astra",
+      "cli": "codex-cli 0.177.4",
+      "seconds": 11.61,
+      "prompt_sha256": "b80e341fce768c449e510706eb696531782e9505c345467da4bb744effcb071b",
+      "schema_sha256": "d85994ed119f627db0ab892eb792fafd11c99297d6c0ea2b0acb90105010c4dc",
+      "answer": {
+        "action": "test",
+        "entry": "read_temperature",
+        "targets": [
+          "U3",
+          "U4"
+        ],
+        "sequences": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            1
+          ]
+        ],
+        "reason": "用户明确指定左侧为 U3、右侧为 U4，两者地址均为 0x48，分别连接 U2 的通道 0 和 1。固件固定写入掩码 0x03，同时接通两个通道，未根据 side 选择器件，因此首次单读即可暴露两个器件同时应答的问题。重复读取和交替读取用于检查状态残留。"
+      }
+    }
+  ],
+  "result": {
+    "verdict": "MULTIPLE",
+    "before": {
+      "MULTIPLE": 8
+    },
+    "after": null,
+    "first_difference": {
+      "step": 0,
+      "op": "mem_read",
+      "address": 144,
+      "reg": 0,
+      "reg_size": 1,
+      "size": 2,
+      "data": [],
+      "file": "both.c",
+      "line": 22,
+      "func": "read_temperature",
+      "mask_before": 3,
+      "mask": 3,
+      "expected": "U3",
+      "responders": [
+        "U3",
+        "U4"
+      ],
+      "status": 0,
+      "reply": [
+        18,
+        0
+      ],
+      "verdict": "MULTIPLE",
+      "detail": "多颗同地址传感器可同时应答，数据不可信"
+    },
+    "additional": null
+  }
+}

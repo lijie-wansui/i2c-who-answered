@@ -1,0 +1,130 @@
+{
+  "source_sha256": "120e9101def3d2946919aa57605c9b1716f440b503b66391417e964e83da4802",
+  "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+  "task": {
+    "name": "miss",
+    "board": "baseline",
+    "source": "acquire",
+    "expected": "VERIFIED",
+    "repair": true,
+    "intent": "左侧应读 U3，右侧应读 U4。两侧温度有时相同，检查并在副本验证修复。"
+  },
+  "started_utc": "2026-12-14T12:27:55Z",
+  "history": [
+    {
+      "stage": "plan",
+      "provider": "OpenAI",
+      "model": "gpt-6.3-astra",
+      "cli": "codex-cli 0.177.4",
+      "seconds": 11.09,
+      "prompt_sha256": "bf56bd904baec96a699962d7ca5d4a24601514a75aa205eadb22b1efbd56453e",
+      "schema_sha256": "d85994ed119f627db0ab892eb792fafd11c99297d6c0ea2b0acb90105010c4dc",
+      "answer": {
+        "action": "test",
+        "entry": "read_temperature",
+        "targets": [
+          "U3",
+          "U4"
+        ],
+        "sequences": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            0,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            1,
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        ],
+        "reason": "用户明确指定左侧 U3、右侧 U4，网表显示两者分别连接 U2 的通道 0 和 1，地址均为 0x48。选择左侧后 cached_side 为 0，导致切换条件恒假，后续右读仍可能访问 U3，因此优先测试左后右及重复切换序列。"
+      }
+    },
+    {
+      "stage": "repair",
+      "provider": "OpenAI",
+      "model": "gpt-6.3-astra",
+      "cli": "codex-cli 0.177.4",
+      "seconds": 9.89,
+      "prompt_sha256": "a5776557280e8344fa48e45dea1bedc34d5b46ea58a6f44f89d59ba672dec597",
+      "schema_sha256": "42fd378b898dbe521a682e3e77c8894d8e01694bd57ac680ada757c94917e5e7",
+      "answer": {
+        "action": "patch",
+        "edits": [
+          {
+            "old": "if (cached_side && cached_side != side) {",
+            "new": "if (cached_side != side) {"
+          }
+        ],
+        "reason": "acquire.c 第27行右侧读取时，U2 仍保持掩码 0x01，实际由 CH0 的 U3 应答，预期为 CH1 的 U4。根因是第19行将 cached_side 为 0 误判为假，导致左切右时跳过第21行的通道写入。仅比较缓存与目标侧即可恢复切换并保留同侧缓存优化。"
+      }
+    }
+  ],
+  "result": {
+    "verdict": "VERIFIED",
+    "before": {
+      "WRONG_DEVICE": 5,
+      "PASS": 3
+    },
+    "after": {
+      "PASS": 8
+    },
+    "first_difference": {
+      "step": 1,
+      "op": "mem_read",
+      "address": 144,
+      "reg": 0,
+      "reg_size": 1,
+      "size": 2,
+      "data": [],
+      "file": "acquire.c",
+      "line": 27,
+      "func": "read_temperature",
+      "mask_before": 1,
+      "mask": 1,
+      "expected": "U4",
+      "responders": [
+        "U3"
+      ],
+      "status": 0,
+      "reply": [
+        22,
+        128
+      ],
+      "verdict": "WRONG_DEVICE",
+      "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+    },
+    "additional": {
+      "passed": 34,
+      "total": 34
+    }
+  }
+}

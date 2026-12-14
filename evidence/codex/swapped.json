@@ -1,0 +1,114 @@
+{
+  "source_sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05",
+  "netlist_sha256": "b302a7a4e01f775a38a1475fb7221172276e20bbde8154ebe9f7c89d3522491c",
+  "task": {
+    "name": "swapped",
+    "board": "swapped",
+    "source": "correct",
+    "expected": "WRONG_DEVICE",
+    "repair": false,
+    "intent": "左侧应读 U3，右侧应读 U4。请检查实际应答的器件，找出首个不一致的调用。"
+  },
+  "started_utc": "2026-12-14T12:28:55Z",
+  "history": [
+    {
+      "stage": "plan",
+      "provider": "OpenAI",
+      "model": "gpt-6.3-astra",
+      "cli": "codex-cli 0.177.4",
+      "seconds": 10.7,
+      "prompt_sha256": "e65904425fe06b004e74638dacaeb66a07a6eb3e582d7e4e80527e0844a587d9",
+      "schema_sha256": "d85994ed119f627db0ab892eb792fafd11c99297d6c0ea2b0acb90105010c4dc",
+      "answer": {
+        "action": "test",
+        "entry": "read_temperature",
+        "targets": [
+          "U3",
+          "U4"
+        ],
+        "sequences": [
+          [
+            0
+          ],
+          [
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            1,
+            0
+          ],
+          [
+            1,
+            1,
+            0,
+            0,
+            1
+          ]
+        ],
+        "reason": "用户指定左侧 U3、右侧 U4，但网表中 U3 接通道 1，U4 接通道 0，固件按 1U << side 选通，预计首次左读由 U4 应答，首次右读由 U3 应答。重复同侧及交替采样可检查 cached_side 缓存命中和通道切换行为。"
+      }
+    }
+  ],
+  "result": {
+    "verdict": "WRONG_DEVICE",
+    "before": {
+      "WRONG_DEVICE": 10
+    },
+    "after": null,
+    "first_difference": {
+      "step": 0,
+      "op": "mem_read",
+      "address": 144,
+      "reg": 0,
+      "reg_size": 1,
+      "size": 2,
+      "data": [],
+      "file": "correct.c",
+      "line": 27,
+      "func": "read_temperature",
+      "mask_before": 1,
+      "mask": 1,
+      "expected": "U3",
+      "responders": [
+        "U4"
+      ],
+      "status": 0,
+      "reply": [
+        26,
+        48
+      ],
+      "verdict": "WRONG_DEVICE",
+      "detail": "预期 U3 (CH1)，实际路径 U1 → U2 CH0 → U4"
+    },
+    "additional": null
+  }
+}
