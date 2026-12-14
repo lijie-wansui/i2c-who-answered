@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="谁在应答？I2C 同地址器件错读诊断与修复 Skill。演示从嘉立创 EDA 原理图和 STM32 固件定位错读、复编补丁和接线对照。#嘉立创EDA AI生态热身赛">
+<meta name="color-scheme" content="light">
+<title>谁在应答？ · 项目演示</title>
+<style>
+:root{--ink:#10293c;--sub:#4c697a;--teal:#006e64;--line:#d6e3e9;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:#f0f5f8;color:var(--ink);font:16px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif}
+header{background:white;border-bottom:1px solid var(--line)}.bar,main,footer{width:min(1220px,92%);margin:auto}
+.bar,.nav,.row,.mark,.bottom{display:flex;align-items:center;gap:16px}.bar{height:68px;justify-content:space-between}
+a{color:var(--teal);font-weight:bold;text-decoration:none}a:hover{text-decoration:underline}.mark{font-size:21px;color:var(--ink);gap:10px}.nav{font-size:14px;gap:22px}
+.btn{background:var(--ink);color:white;border-radius:8px;padding:8px 16px}a:focus-visible,button:focus-visible{outline:3px solid #118e87;outline-offset:3px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,38px);line-height:1.35;letter-spacing:-.025em;margin-top:8px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:30px 0 23px;flex-wrap:wrap}
+.label{font:bold 14px var(--mono);color:var(--teal);letter-spacing:.06em}.meta{font-size:14px;color:var(--sub)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 282px;gap:17px;align-items:start}
+video{width:100%;display:block;aspect-ratio:16/9;background:#0c2131;border-radius:14px;box-shadow:0 8px 19px #274c6210}
+aside,.more{border:1px solid var(--line);background:white;border-radius:14px;padding:16px}.more{margin:22px 0 26px;padding:20px 24px}
+h2{font-size:19px}.chapter{font:inherit;background:none;display:flex;gap:14px;padding:14px 11px;color:var(--ink);border:0;cursor:pointer;text-align:left;border-radius:7px;width:100%;align-items:center}
+.chapter span{font:15px var(--mono);color:var(--sub)}.chapter:hover{background:#f3f7fa}.chapter[aria-current="true"]{background:#e1f4ef;color:var(--teal);font-weight:bold}.chapter[aria-current="true"] span{color:var(--teal)}
+aside h2{margin:0 10px 10px}.links{border-top:1px solid var(--line);margin:11px 10px 0;padding-top:12px;display:flex;gap:22px;flex-wrap:wrap;font-size:14px}
+.more p{max-width:66em;color:var(--sub);margin:6px 0 14px}.bottom{flex-wrap:wrap;justify-content:space-between;font-size:14px;color:var(--sub)}.bottom a{font-size:15px}
+footer{color:var(--sub);border-top:1px solid var(--line);font-size:13px;padding:18px 0 34px}
+@media(max-width:1010px){.grid{grid-template-columns:minmax(0,1fr)}.chapters{display:grid;grid-template-columns:repeat(3,1fr)}.chapter{font-size:15px;padding:10px}.top{gap:7px}.nav{gap:15px}.links{margin-top:12px}}
+@media(max-width:730px){.chapters{grid-template-columns:1fr 1fr}.nav>a:first-child{display:none}.bar{height:60px}.mark{font-size:18px}.mark svg{width:29px}.top{margin:20px 0 15px}.meta,.label{font-size:13px}.chapter{font-size:14px;padding:10px 7px;gap:9px}.chapter span{font-size:13px}aside,.more{padding:14px}.more{font-size:15px}.bottom{gap:10px}h2{font-size:17px}}
+@media(max-width:430px){.chapters{grid-template-columns:1fr}.btn{padding:7px 12px}.nav{font-size:13px}.mark{gap:6px}.bar{gap:4px}}
+</style>
+</head>
+<body>
+<header><div class="bar"><a class="mark" href="index.html"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#0f2637"/><path d="M8 17H14L20 10H26M14 17L20 24H26" stroke="#4ce4cd" fill="none" stroke-width="2.4"/><g fill="#fff"><circle cx="8" cy="17" r="2.8"/><circle cx="26" cy="10" r="2.8"/><circle cx="26" cy="24" r="2.8"/></g></svg>谁在应答？</a>
+<nav class="nav"><a href="https://github.com/lijie-wansui/i2c-who-answered">GitHub 源码 ↗</a><a class="btn" href="index.html">进入交互回放 →</a></nav></div></header>
+<main>
+<div class="top"><div><div class="label">项目演示　/　AGENT SKILL</div><h1>谁在应答？I2C 同地址器件错读诊断与修复</h1></div><p class="meta">02:23　·　1080p　·　中文旁白与字幕</p></div>
+<div class="grid">
+<video id="video" playsinline controls preload="metadata" poster="poster.jpg" aria-label="项目演示视频">
+<source src="i2c-who-answered.mp4" type="video/mp4">
+<track src="captions.vtt" label="简体中文" kind="subtitles" srclang="zh">
+请<a href="i2c-who-answered.mp4">下载 MP4</a> 观看演示。
+</video>
+<aside><h2>跳转到章节</h2>
+<div class="chapters">
+<button class="chapter" data-time="0" aria-current="true"><span>00:00</span>两次成功，谁在应答</button>
+<button class="chapter" data-time="14"><span>00:14</span>从工程还原连线</button>
+<button class="chapter" data-time="33.63"><span>00:34</span>模型设计测试</button>
+<button class="chapter" data-time="68.26"><span>01:08</span>修改与独立验证</button>
+<button class="chapter" data-time="102.8"><span>01:43</span>多应答与换板对照</button>
+<button class="chapter" data-time="125.83"><span>02:06</span>暂停修复的条件</button>
+</div>
+<div class="links"><a href="i2c-who-answered.mp4" download>下载视频</a><a href="captions.srt" download>下载字幕</a></div>
+</aside>
+</div>
+<section class="more">
+<h2>同一个地址，两个测点</h2>
+<p>左边应读 U3，右边应读 U4。两次通信都成功，右侧数据却来自左侧。演示用嘉立创 EDA 专业版导出网表，让 Codex 设计测试，用主机执行 STM32 采集函数，并在副本验证一处条件修改。片中包含实际操作回放和运行记录节选，温度为模拟输入，未做实板测量。</p>
+<div class="bottom"><strong>#嘉立创EDA AI生态热身赛</strong><span><a href="equal/report.html">同温实验</a>　 · 　<a href="repair/report.html">补丁与回归</a>　 · 　<a href="https://github.com/lijie-wansui/i2c-who-answered/tree/main/evidence">实测记录 ↗</a></span></div>
+</section>
+</main>
+<footer>谁在应答？　/　lijie-wansui　 · 　嘉立创 EDA 专业版　×　STM32 HAL　×　OpenAI Codex</footer>
+<script>
+const video = document.getElementById('video');
+const chapters = [...document.querySelectorAll('.chapter')];
+function update(){
+  let current=chapters[0];
+  for(const btn of chapters) if(video.currentTime + 0.01 >= Number(btn.dataset.time)) current=btn;
+  for(const btn of chapters) btn.setAttribute('aria-current', String(btn===current));
+}
+for(const btn of chapters)btn.addEventListener('click',()=>{
+  video.currentTime=Number(btn.dataset.time);
+  update();
+  video.play().catch(()=>{video.focus()});
+});
+video.addEventListener('timeupdate',update);
+</script></body></html>

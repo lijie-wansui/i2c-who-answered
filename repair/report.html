@@ -1,0 +1,1319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-tXbU+yscEBRymaZjLCra+zlMaq9ZwlLB3MYdXQYUl/E='; script-src 'sha256-oolkzT3CqPt7PI+z3OTDPWbcyHacfGLIfHR7eP/I1t0='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>谁在应答？ · I²C 总线回放</title>
+  <style>:root {
+  color-scheme: light;
+  --ink: #11283b;
+  --text: #31485b;
+  --low: #617486;
+  --line: #dbe3ea;
+  --paper: #fff;
+  --bg: #f1f5f8;
+  --teal: #00766c;
+  --red: #b53423;
+  --sans: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --fixed: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --pad: clamp(16px,1.6vw,28px);
+  --panel-h: clamp(386px, calc(100svh - 389px), 580px);
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+html { background:var(--bg) }
+body { margin:0; color:var(--ink); font:15px/1.5 var(--sans); -webkit-font-smoothing:antialiased }
+body:has(dialog[open]) { overflow:hidden }
+h1,h2,h3,p,dl,dd { margin:0 }
+h1,h2,h3,strong,b { font-weight:700 }
+h1 { font-size:clamp(23px,2.14vw,35px); line-height:1.35; letter-spacing:.01em }
+h2 { font-size:16px }
+h3 { font-size:15px; margin:22px 0 8px }
+svg { flex:none }
+button {
+  border:0; color:inherit; font:inherit; font-weight:500; background:none; min-height:34px;
+  padding:6px 12px; border-radius:7px; cursor:pointer; display:inline-flex; gap:7px;
+  align-items:center; justify-content:center; white-space:nowrap; line-height:1.4;
+  transition:background-color .16s, color .16s, box-shadow .16s;
+}
+button:disabled { cursor:default; opacity:.34 }
+button:not(:disabled):active { transform:translateY(1px) }
+button:focus-visible,[tabindex]:focus-visible { outline:3px solid #00998f; outline-offset:2px }
+button.flat { color:var(--text) }
+button.outline { border:1px solid #cdd9e1; color:var(--ink); background:white }
+button:is(.flat,.outline):enabled:hover { background:#eaf0f4; color:var(--ink) }
+.primary { color:var(--ink) }
+.good { color:var(--teal) !important }
+.bad { color:var(--red) !important }
+.small { color:var(--low); font-size:13px }
+.mono, code, kbd { font-family:var(--fixed); font-variant-numeric:tabular-nums }
+.spacer { flex:1 }
+.container { width:min(93%,1640px); margin:auto }
+.mast { background:var(--paper); border-bottom:1px solid var(--line) }
+.mast .container,.brand,.board-head,.board h2,.summary,.conclusion,.caption,.status,#compare,
+.value,.switch,.controls,.transport,.file,.function,.dialog-head,footer,.net-row strong,.test-row>span {
+  display:flex; align-items:center
+}
+.mast .container { height:62px; gap:12px; font-size:14px }
+.brand { gap:12px; font-size:20px; letter-spacing:.01em }
+.subtitle { font-size:16px; color:var(--text); border-left:1px solid #cdd7df; padding-left:20px }
+.scope { font-size:13px; color:var(--low); margin-right:8px }
+.scope::before { content:""; display:inline-block; width:7px; height:7px; background:#00877d; border-radius:50%; margin-right:8px; vertical-align:2px }
+.summary { min-height:116px; justify-content:space-between; gap:24px; padding:19px 0 }
+#headline { flex:1; min-width:0 }
+.conclusion { gap:14px; flex-wrap:wrap }
+.status { gap:5px; font-size:14px; font-weight:600; background:#d8f1ea; border-radius:6px; padding:4px 9px }
+.status.bad { background:#ffdfd7 }
+.caption { gap:0; margin-top:7px; color:var(--low); font-size:14px; flex-wrap:wrap; row-gap:3px }
+.caption span { overflow-wrap:anywhere }
+.caption span+span::before { content:"/"; margin:0 13px; color:#92a3af }
+#compare { gap:22px; color:var(--low) }
+#compare>svg { color:#8699a8 }
+.metric { line-height:1.45; min-width:9em; font-size:13px }
+.metric>span { color:var(--low) }
+.metric .value { font-size:26px; font-weight:700; line-height:1.3; gap:10px; margin-top:4px; overflow-wrap:anywhere }
+.metric .value .mono+span { font-size:16px; color:var(--text); font-weight:500 }
+.metric .reading { color:var(--low); display:block; white-space:nowrap; margin-top:2px }
+.metric.expected { color:var(--ink) }
+#stages { border-left:1px solid #cfdae3; padding-left:clamp(20px,2.4vw,44px); margin-left:1vw }
+.switch { padding:3px; border-radius:9px; background:#dce5ec }
+.switch button { padding:6px 18px; color:var(--low); font-size:14px; min-height:33px }
+.switch button[aria-pressed=true] { background:white; color:var(--ink); font-weight:bold; box-shadow:0 1px 3px #18394e1f }
+.switch button:hover { color:var(--ink) }
+#injected { text-align:center; font-size:14px; color:var(--red) }
+#resume { margin-top:5px; width:100%; display:block }
+button.inject { margin:15px 0 4px; width:100%; font-size:14px; color:var(--teal) }
+button.inject + button.inject { margin-top:3px }
+#regression { font-size:13px; min-height:26px; padding:2px 4px; gap:6px; width:100%; margin-top:4px }
+.panel { border:1px solid #d7e0e7; border-radius:14px; background:white; overflow:hidden; box-shadow:0 3px 10px #20344f06 }
+div.panel { display:grid; grid-template-columns:minmax(0,1.76fr) minmax(386px,1fr) }
+.board,.inspector { min-width:0; display:flex; flex-direction:column; height:var(--panel-h) }
+
+/* The wire pattern is the only trace. The dotted field is a reference grid, not a waveform. */
+.board {
+  color:#eaf6fb; background:#0e202e; --muted:#9db4c4; --graph:#0e202e;
+  --bright:#5ae3ca; --hot:#ff906d; --cold:#62c6ff;
+}
+.board-head { height:50px; padding:0 var(--pad); border-bottom:1px solid #2a3d4d; flex:none; gap:15px }
+.board h2 { gap:9px; font-size:15px; white-space:nowrap }
+.board h2 svg { color:var(--bright) }
+#boardName { font-size:13px; color:var(--muted); text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+#subset { font-size:13px; white-space:nowrap; color:var(--muted) }
+button#wiring { color:#c5d8e5; font-size:13px; margin-right:-8px; padding:4px 8px; min-height:30px }
+button#wiring:hover { background:#264050 }
+#diagram {
+  flex:1; min-height:0; overflow:auto; display:grid;
+  background:radial-gradient(#90b7cc27 .8px, transparent 1px) center center/17px 17px;
+  scrollbar-color:#526a7b #0e202e; scrollbar-width:thin;
+}
+#diagram>svg { width:100%; align-self:center; display:block }
+@media (min-width:1081px) {
+  #diagram { grid-template-rows:minmax(0,1fr) }
+  #diagram>svg.wide { height:100% }
+}
+#diagram text { fill:currentColor; font-family:var(--fixed); font-weight:500; dominant-baseline:central; user-select:none }
+#diagram .wire { text-anchor:middle; font-size:16px }
+#diagram .wire:not([class*=" "]) { color:#b9cbd6 }
+.trace { color:#526a7b; stroke:currentColor; stroke-width:2.3; stroke-linejoin:round; fill:none }
+.trace .arrow { stroke-width:2.8; stroke-linecap:round }
+.trace.target>path { stroke-dasharray:6 5 }
+.trace.off { color:#476071 }
+.pulse { visibility:hidden; stroke:#fff; stroke-width:3.5; stroke-linecap:round; stroke-dasharray:10 150 }
+.playing .pulse { visibility:visible; animation:pulse 1.2s linear infinite }
+.playing .pulse.back { animation-direction:reverse }
+@keyframes pulse { to { stroke-dashoffset:-160 } }
+#diagram .hit { color:var(--bright) }
+#diagram .fault { color:var(--hot) }
+#diagram .target { color:var(--cold) }
+#diagram .enabled { color:#a0d6da }
+#diagram .off { color:#91a9b8 }
+#diagram .trace.off { color:#476071 }
+.chip { cursor:pointer; fill:currentColor; color:#c4d8e5 }
+.lead { fill:#668395 }
+.package { fill:#1b3447; stroke:#7998ac; stroke-width:1.4 }
+.chip .ref { font-size:24px; font-weight:700; fill:#fff !important }
+.chip .addr { font-size:17px; text-anchor:end }
+.chip .part { font-size:16px; fill:#e6eef4 !important }
+.chip .role { font:600 15px var(--sans) !important }
+.chip.hit .package,.chip.fault .package,.chip.target .package,.chip.enabled .package { stroke:currentColor; stroke-width:2.3 }
+.chip.fault .package { fill:#3e2f31 }
+.chip.hit .package { fill:#143c3d }
+.chip.target .package { fill:#143448; stroke-dasharray:7 5 }
+.chip.off .package { fill:#142938; stroke:#526b7d }
+.chip:hover .package,.chip:focus-visible .package { stroke:#f6fbff; stroke-width:2.5 }
+.chip:focus-visible { outline:0 }
+#mask { display:flex; gap:14px; flex:none; align-items:center; min-height:57px; padding:9px var(--pad); border-top:1px solid #2a3d4d; color:#bfd1dd; font-size:14px }
+#mask b { font-size:17px; color:white }
+#mask>span:last-child { margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.bits { display:flex; gap:4px }
+.bits span { display:grid; place-items:center; width:25px; height:25px; border-radius:4px; font:14px var(--fixed); color:#9cb2c3; background:#243a4b }
+.bits .on { background:#73e1d3; color:#0f3440; font-weight:700 }
+
+/* Evidence and source panes */
+#tabs { display:flex; gap:24px; border-bottom:1px solid var(--line); padding:0 var(--pad); flex:none; height:50px }
+#tabs button { border-radius:0; padding:0 2px; color:var(--low); font-size:14px; border-bottom:2px solid transparent; margin-bottom:-1px }
+#tabs button[aria-pressed=true] { border-color:var(--teal); color:var(--teal); font-weight:bold }
+#tabs button:hover { color:var(--ink) }
+#inspector { flex:1; min-height:0; overflow:auto; scrollbar-width:thin }
+.details { padding:15px var(--pad); display:flex; flex-direction:column; gap:12px; min-height:100% }
+.function { justify-content:space-between; gap:8px; font-size:17px; font-weight:600; overflow-wrap:anywhere }
+.function .small { flex:none; font-weight:400 }
+.facts { display:grid; grid-template-columns:max-content 1fr; gap:6px 18px; font-size:14px }
+.facts dt { color:var(--low) }
+.facts dd { color:var(--ink); min-width:0; margin:0; overflow-wrap:anywhere }
+.details .facts { grid-template-columns:max-content minmax(0,1fr) max-content minmax(0,1fr); gap:7px 12px }
+.explain { padding:9px 13px; font-size:14px; line-height:1.56; border-radius:6px; color:#006459; background:#e6f6f1; overflow-wrap:anywhere }
+.warn { color:#9a3c22; background:#fff0e9 }
+button.prior { width:100%; font-size:13px; padding:4px 6px; margin-top:3px; min-height:30px; justify-content:start; white-space:normal }
+button.prior span { margin-left:auto; color:var(--low) }
+.file { gap:8px; min-height:36px; padding:0 14px; font-size:13px; color:var(--text); background:#f0f4f7 }
+.file>span:first-of-type { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.file button { font-size:13px; color:var(--teal); padding:3px; min-height:25px; gap:3px }
+.source { height:100%; display:flex; flex-direction:column; min-height:190px }
+.source .file { border-bottom:1px solid var(--line); padding:5px var(--pad); min-height:42px }
+.source p { margin:8px 20px }
+.snippet { border-radius:7px; border:1px solid #dce5eb; overflow:hidden; margin:auto 0 0 }
+.snippet .code .row { width:auto; padding-right:8px }
+.snippet code { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere }
+.snippet .file { min-height:31px }
+.snippet .code { padding:0; line-height:1.55 }
+.snippet .code .ln { min-width:2.9em }
+.snippet .code .context { display:none }
+@media (min-width:1081px) and (min-height:860px) and (max-width:1499px),
+  (min-width:1500px) and (min-height:955px) {
+  .snippet .code .context { display:flex }
+}
+.code { overflow:auto; flex:1; font-size:13px; line-height:1.7; background:#f9fbfd; padding:6px 0; scrollbar-width:thin; scrollbar-color:#b9cbd5 transparent }
+.code .row { display:flex; min-width:100%; width:max-content; min-height:1.7em; color:#324457; white-space:pre; tab-size:4; padding-right:12px }
+.code .ln { display:block; min-width:3.4em; flex:none; text-align:right; padding-right:.8em; color:#798c9a; user-select:none; background:#f9fbfd; position:sticky; left:0; margin-right:8px }
+.code .row.active,.code .active .ln { background:#fff0d9 }
+.code .active .ln { color:#924625; box-shadow:inset 3px 0 #e77733 }
+.code .kw { color:#663dad }
+.code .comment { color:#667989 }
+.code .literal { color:#ae4f22 }
+.code .hal { color:#006c78; font-weight:bold }
+.diff-note { font-size:12px }
+.analysis { padding:9px 14px; border-top:1px solid var(--line); overflow:auto; max-height:38%; font-size:14px }
+.analysis p { margin:6px 0 }
+.checks { margin-top:12px; font-size:14px }
+summary { cursor:pointer; color:var(--teal); font-weight:600 }
+.diff .row { padding:0 12px }
+.diff .meta { color:#3f5d8b; background:#eef4ff }
+.diff .insert { background:#dbf5e8; color:#005c3c }
+.diff .remove { background:#ffe7e3; color:#9d281d }
+
+/* Transaction transport and shared reset boundaries */
+.timeline { padding:14px var(--pad) 16px; margin-top:16px }
+.controls { gap:20px; font-size:14px }
+#cases { gap:12px; max-width:44%; height:36px }
+#cases .case-name { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold }
+#cases .mono { color:var(--low); font-size:13px }
+.transport { gap:4px }
+.transport button { min-width:34px; height:34px; padding:0 }
+#play { color:white; background:var(--ink); border-radius:50% }
+#play:enabled:hover { background:var(--teal) }
+#counter { margin-left:-8px; color:var(--text); font-size:14px; white-space:nowrap }
+button#jump { color:var(--red); padding:4px 9px }
+button#jump:hover { background:#fff0e9 }
+.flow { display:flex; gap:20px; margin:12px -3px -3px; padding:3px; overflow:auto; scrollbar-width:thin; scrollbar-color:#b9cbd5 transparent }
+.group { flex:1; min-width:max-content }
+.steps { display:flex; gap:8px }
+.call-name { display:flex; gap:11px; align-items:center; color:var(--low); font-size:13px }
+.call-name::after { content:""; flex:1; height:1px; background:#ccd9e1 }
+.call-name span { color:var(--text) }
+.event { flex:1; display:flex; gap:9px; justify-content:flex-start; background:#f1f5f8; color:#2b4b60; font-size:14px; padding:8px 12px; margin-top:5px; border:1px solid transparent }
+.event:before { content:""; width:7px; height:7px; border-radius:50%; background:#008879 }
+.event .mono { font-size:13px; color:#5d7180 }
+.event .which { color:inherit; font-size:14px }
+.event svg { margin-left:auto }
+.event[aria-current=true] { background:#dff6ef; color:#00584f; border-color:var(--teal); font-weight:bold }
+.event.fault { color:#9b3424; background:#fff0e9 }
+.event.fault::before { background:var(--red) }
+.event.fault[aria-current=true] { border-color:#c2442d; background:#ffe8dd }
+.event:hover { box-shadow:inset 0 0 0 1px currentColor }
+footer { color:var(--low); padding:15px 1px; font-size:13px; line-height:1.75; gap:14px }
+#origin { white-space:pre-wrap; overflow-wrap:anywhere }
+kbd { border-radius:4px; border:1px solid #cfd9e0; color:#516574; background:#f9fbfc; font-size:12px; padding:1px 6px }
+
+/* Full case list, connections, reproducibility */
+dialog { width:min(94vw,640px); max-height:86svh; border:0; border-radius:16px; color:var(--ink); background:white; padding:0; box-shadow:0 20px 70px #071e3544 }
+dialog[open] { display:flex; flex-direction:column }
+dialog::backdrop { background:#081a2c80 }
+.dialog-head { padding:14px var(--pad); border-bottom:1px solid var(--line) }
+.dialog-head h2 { font-size:19px }
+#close { min-width:34px; padding:6px }
+#dialogBody { overflow:auto; padding:var(--pad); overflow-wrap:anywhere }
+#dialogBody>.small:not(:first-child) { margin-top:17px }
+.note { white-space:pre-wrap; color:var(--text); font-size:14px }
+.net-row { display:grid; grid-template-columns:auto 1fr; gap:3px 16px; padding:12px 14px; margin-top:10px; border:1px solid var(--line); border-radius:8px; font-size:14px }
+.net-row.chosen { background:#eefaf8; border-color:#42b3a5 }
+.net-row strong { gap:7px; flex-wrap:wrap; font-size:15px; margin-bottom:4px; grid-column:1 / span 2 }
+.net-row>span:nth-child(even) { color:var(--low) }
+.net-row strong .tag { margin-left:auto; color:var(--teal) }
+.list { display:grid; gap:4px }
+.test-row { display:grid; grid-template-columns:1fr minmax(110px,auto); padding:10px 12px; width:100%; text-align:left; gap:8px; white-space:normal; font-size:14px }
+.test-row:has(>span:nth-child(3)) { grid-template-columns:1fr 28% 28% }
+.test-row>span { gap:6px }
+.test-row>span:not(:first-child) { justify-content:flex-end }
+.test-row .mono { margin-right:6px; color:var(--low) }
+.test-row:hover:not(.small) { background:#f4f8fb }
+.test-row[aria-current=true] { background:#eaf6f5; box-shadow:inset 0 0 0 1px #95d2c8 }
+.calls { width:100%; border-collapse:collapse; color:var(--text); font-size:14px }
+.calls td { padding:6px; border-bottom:1px solid var(--line) }
+.calls:not(details .calls) tr:first-child td { color:var(--low); background:var(--bg) }
+
+@media (min-width:1500px) and (min-height:875px) {
+  .mast .container { height:72px }
+  .summary { min-height:140px }
+  .board-head,#tabs { height:56px }
+  #mask { min-height:64px }
+  .details { padding:24px var(--pad); gap:22px }
+  .function { font-size:20px }
+  .details .facts { font-size:16px; gap:12px 16px }
+  .explain { font-size:16px; padding:12px 15px }
+  .file { font-size:15px; min-height:38px }
+  .code { font-size:15px; padding:9px 0 }
+  .timeline { padding-block:18px 22px; margin-top:20px }
+  .event { padding:12px 16px; font-size:16px }
+  .flow { margin-top:20px }
+  .call-name,#tabs button,.board h2,.controls,#mask { font-size:16px }
+}
+@media (max-width:1240px) {
+  .container { width:96% }
+  .summary { gap:16px }
+  .metric { min-width:90px }
+  #compare { gap:13px }
+  .metric .value { font-size:23px }
+  #stages { padding-left:14px; margin:0 }
+  .details .facts { font-size:13px; gap:6px 11px }
+  .function { font-size:16px }
+  .details { padding:13px 17px; gap:10px }
+  .caption { font-size:13px }
+  .status { font-size:13px }
+  .conclusion { gap:8px }
+}
+@media (max-width:1080px) {
+  :root { --pad:18px }
+  .container { width:94% }
+  .summary { min-height:100px }
+  .panel { border-radius:11px }
+  div.panel { grid-template-columns:100% }
+  .board { height:auto }
+  .inspector { height:auto }
+  .details { display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:12px; padding:17px }
+  .details .snippet { grid-column:2; grid-row:1 / 4; height:100%; min-width:0 }
+  .details .reason { grid-column:1; font-size:13px }
+  .details .explain { font-size:13px }
+  .source { height:360px }
+  .mast .container { gap:9px }
+  .summary { flex-wrap:wrap }
+  .scope span { display:none }
+  #diagram { max-height:370px }
+  .caption span+span:before { margin:0 8px }
+  .switch button { padding-inline:12px }
+  .transport { gap:0 }
+  .controls { gap:14px }
+  #cases { gap:7px }
+  footer .hint { display:none }
+}
+@media (max-width:820px) {
+  .mast .container { height:56px }
+  .mast button { min-width:35px; padding:6px }
+  .mast button span,.subtitle { display:none }
+  .summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; padding:16px 0 }
+  #headline { grid-column:1/-1 }
+  #compare { gap:12px }
+  .metric { font-size:12px; min-width:0 }
+  .metric .value { gap:6px; margin-top:1px; font-size:21px }
+  .metric .value .mono+span { font-size:13px }
+  .metric+svg { width:18px }
+  .switch button { min-height:31px }
+  #stages { padding:0; border:0 }
+  #regression { font-size:12px; gap:3px }
+  .details { display:flex; padding:16px }
+  .details .snippet { width:100%; height:auto }
+  .details .facts { grid-template-columns:max-content 1fr max-content 1fr }
+}
+@media (min-width:631px) and (max-width:760px) {
+  .controls { gap:10px }
+  #cases { max-width:35% }
+  #counter { margin-left:-4px; font-size:13px }
+  button#jump { padding-inline:5px; font-size:13px }
+}
+@media (max-width:630px) {
+  :root { --pad:14px }
+  .container { width:min(95%,530px) }
+  main.container { display:flex; flex-direction:column }
+  div.panel { display:contents }
+  .board,.inspector { border-radius:11px; overflow:hidden }
+  .timeline { order:1 }
+  .inspector { order:2; background:white; border:1px solid var(--line); margin-top:12px }
+  footer { order:3 }
+  .brand { font-size:17px; gap:8px }
+  .brand svg { width:29px; height:29px }
+  .mast .container { gap:5px }
+  .scope { font-size:12px; margin-right:4px }
+  .scope::before { margin-right:5px }
+  .summary { padding:15px 4px; gap:13px }
+  h1 { font-size:clamp(18px,5.4vw,25px) }
+  .caption { font-size:12px; margin-top:5px }
+  .caption span+span::before { margin:0 6px }
+  #compare { gap:8px }
+  .metric .value { font-size:18px; gap:4px; flex-wrap:wrap }
+  .status { font-size:12px; padding:4px 5px; gap:3px }
+  .switch button { font-size:13px; padding:4px 11px; min-height:28px }
+  .board-head { height:43px; gap:10px }
+  #diagram>svg.compact { max-height:342px; padding:8px; margin:auto }
+  #diagram .compact .wire { font-size:13px }
+  #diagram .compact .part { font-size:13px }
+  #diagram .compact .ref { font-size:20px }
+  #diagram .compact .addr { font-size:15px }
+  #diagram .compact .role { font-size:13px !important }
+  #mask { font-size:13px; gap:8px; min-height:44px }
+  #mask b { font-size:15px }
+  #mask>span:last-child { display:none }
+  .bits { gap:3px; margin-left:auto }
+  .bits span { width:21px; height:22px; font-size:13px }
+  .controls { flex-wrap:wrap; gap:8px }
+  .controls>.spacer { display:none }
+  #counter { order:4; margin-left:auto }
+  .transport { order:3; gap:8px }
+  button#jump { margin-left:auto }
+  #cases { max-width:min(66%,calc(100% - 118px)); margin-right:auto }
+  .timeline { margin-top:12px }
+  .event { font-size:13px; padding:7px 5px; gap:4px; justify-content:center }
+  .event::before,.event .mono { display:none }
+  .event svg { margin-left:0 }
+  .call-name { font-size:12px; padding:0 3px 0 0 }
+  .call-name span { display:none }
+  .steps { gap:4px }
+  .flow { gap:14px }
+  footer { font-size:12px }
+  .test-row { font-size:13px; padding:9px 6px; gap:5px }
+  .test-row .mono { display:none }
+  .calls { font-size:13px }
+  .calls td { padding:5px 3px }
+  .metric .reading { font-size:12px }
+  #injected { font-size:12px }
+  button.inject { padding-inline:4px; font-size:13px; white-space:normal }
+}
+@media (max-width:400px) {
+  .switch button { padding-inline:7px }
+  .metric .value { font-size:16px }
+  #compare { gap:4px }
+  #regression { font-size:11px }
+  #regression>svg:last-child { display:none }
+  #mask { gap:6px }
+  #mask .bits span { width:18px; height:20px }
+  #cases { gap:4px; padding:5px 7px }
+  .details .facts { gap:6px }
+}
+@media (max-width:380px) {
+  .summary { grid-template-columns:100% }
+  #compare,#stages,#injected { display:flex; align-items:center; justify-content:space-around }
+  #resume,#regression { width:auto; margin:0 }
+  button.prior { font-size:12px; gap:4px }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none !important; transition:none !important }
+}
+@media print {
+  body { print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .mast button,#wiring,.controls,.hint { display:none }
+  .container { width:100% }
+  .summary,.panel,.timeline { break-inside:avoid }
+}
+</style>
+</head>
+<body>
+  <header class="mast">
+    <div class="container">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <rect width="34" height="34" rx="9" fill="#0f2637"/>
+          <path d="M8 17H14L20 10H26M14 17L20 24H26" stroke="#4ce4cd" fill="none" stroke-width="2.4"/>
+          <g fill="#fff"><circle cx="8" cy="17" r="2.8"/><circle cx="26" cy="10" r="2.8"/><circle cx="26" cy="24" r="2.8"/></g>
+        </svg>
+        <strong>谁在应答？</strong>
+      </div>
+      <span class="subtitle">I²C 总线回放</span>
+      <div class="spacer"></div>
+      <span class="scope">软件模拟<span> · 非实板测量</span></span>
+      <button id="records" class="flat" data-icon="records" aria-label="查看核验记录"><span>核验记录</span></button>
+      <button id="download" class="outline" data-icon="download" aria-label="下载完整报告 JSON" title="保存 JSON，含本次测试的 C 源码"><span>下载 JSON</span></button>
+    </div>
+  </header>
+  <noscript>离线回放需要 JavaScript。请下载此文件并在浏览器中打开。</noscript>
+  <main class="container">
+    <section class="summary" aria-label="当前回放结论">
+      <div id="headline" aria-live="polite" aria-atomic="true"></div>
+      <div id="compare"></div>
+      <div id="stages" hidden>
+        <div class="switch" role="group" aria-label="切换固件版本">
+          <button id="before" data-stage="before" aria-pressed="true">修复前</button>
+          <button id="after" data-stage="after" aria-pressed="false">修复后</button>
+        </div>
+        <button class="flat" id="regression"></button>
+      </div>
+      <div id="injected" hidden>
+        <b>副本 · 故障注入</b>
+        <button id="resume" class="outline">返回用例</button>
+      </div>
+    </section>
+    <div class="panel">
+      <section class="board" aria-label="I²C 网表路径">
+        <div class="board-head">
+          <h2 data-icon="network">网表路径</h2>
+          <span id="boardName" class="mono"></span>
+          <div class="spacer"></div>
+          <span id="subset" hidden></span>
+          <button class="flat" id="wiring" data-icon="pins">查看接线</button>
+        </div>
+        <div id="diagram"></div>
+        <div id="mask"></div>
+      </section>
+      <section class="inspector" aria-label="回放详情">
+        <nav id="tabs" aria-label="事务与代码">
+          <button data-pane="event" aria-pressed="true">事务详情</button>
+          <button data-pane="source" aria-pressed="false">C 源码</button>
+          <button data-pane="patch" aria-pressed="false" hidden>补丁差异</button>
+        </nav>
+        <div id="inspector"></div>
+      </section>
+    </div>
+    <section class="timeline panel" aria-label="测试序列">
+      <div class="controls">
+        <button id="cases" class="outline" aria-label="选择测试"></button>
+        <div class="transport">
+          <button class="flat" id="prev" data-icon="prev" title="上一笔 (←)" aria-label="上一笔"></button>
+          <button id="play" title="播放或暂停 (空格)" aria-label="播放"></button>
+          <button class="flat" id="next" data-icon="next" title="下一笔 (→)" aria-label="下一笔"></button>
+        </div>
+        <span class="mono" id="counter"></span>
+        <div class="spacer"></div>
+        <button class="flat" id="jump" data-icon="focus">首个异常</button>
+      </div>
+      <div class="flow" id="flow"></div>
+    </section>
+    <footer>
+      <span id="origin" class="mono"></span>
+      <span class="spacer"></span>
+      <span class="hint"><kbd>←</kbd> <kbd>→</kbd> 单步　<kbd>空格</kbd> 播放</span>
+    </footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="dialog-head">
+      <h2 id="dialogTitle"></h2>
+      <div class="spacer"></div>
+      <button id="close" class="flat" aria-label="关闭" data-icon="close"></button>
+    </div>
+    <div id="dialogBody"></div>
+  </dialog>
+  <script id="record" type="application/json">{"schema":1,"title":"\u8c01\u5728\u5e94\u7b54\uff1f","board":"baseline","netlist_sha256":"03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59","source":"acquire.c","source_sha256":"120e9101def3d2946919aa57605c9b1716f440b503b66391417e964e83da4802","intent":"\u5de6\u4fa7\u5e94\u8bfb U3\uff0c\u53f3\u4fa7\u5e94\u8bfb U4\u3002\u4e24\u4fa7\u6e29\u5ea6\u6709\u65f6\u76f8\u540c\uff0c\u68c0\u67e5\u5e76\u5728\u526f\u672c\u9a8c\u8bc1\u4fee\u590d\u3002","topology":{"mcu":{"ref":"U1","part":"STM32F103C8T6","sda":"PB7","scl":"PB6"},"mux":{"ref":"U2","part":"TCA9548APWR","address":112,"sda":"I2C1_SDA","scl":"I2C1_SCL","straps":{"A0":"GND","A1":"GND","A2":"GND"}},"sensors":[{"ref":"U3","part":"TMP102AIDRLR","address":72,"channel":0,"sda":"CH0_SDA","scl":"CH0_SCL","add0":"GND"},{"ref":"U4","part":"TMP102AIDRLR","address":72,"channel":1,"sda":"CH1_SDA","scl":"CH1_SCL","add0":"GND"}]},"model":"OpenAI / gpt-6.3-astra \u00b7 \u8bb0\u5f55\u590d\u6f14","before":{"code":"#include \u003cstdint.h\u003e\n#include \"stm32f1xx_hal.h\"\n\nextern I2C_HandleTypeDef hi2c1;\n\nenum { MUX_ADDR = 0x70, TMP_ADDR = 0x48, TIMEOUT_MS = 30 };\n\n/* side: 0 = left, 1 = right. Only consume *raw on HAL_OK. */\nHAL_StatusTypeDef read_temperature(int side, int16_t *raw)\n{\n    static int cached_side = -1;\n    HAL_StatusTypeDef status;\n    uint8_t bytes[2];\n\n    if (!raw || (side != 0 \u0026\u0026 side != 1))\n        return HAL_ERROR;\n\n    /* Keep the last successful selection across samples. */\n    if (cached_side \u0026\u0026 cached_side != side) {\n        uint8_t mask = (uint8_t)(1U \u003c\u003c side);\n        status = HAL_I2C_Master_Transmit(\u0026hi2c1, MUX_ADDR \u003c\u003c 1, \u0026mask, 1, TIMEOUT_MS);\n        if (status != HAL_OK)\n            return status;\n        cached_side = side;\n    }\n\n    status = HAL_I2C_Mem_Read(\u0026hi2c1, TMP_ADDR \u003c\u003c 1, 0x00, I2C_MEMADD_SIZE_8BIT,\n                              bytes, sizeof bytes, TIMEOUT_MS);\n    if (status != HAL_OK)\n        return status;\n\n    /* TMP102 in normal 12-bit mode, signed, in units of 1/16 degree C. */\n    int code = (bytes[0] \u003c\u003c 4) | (bytes[1] \u003e\u003e 4);\n    *raw = (int16_t)(code \u003e= 0x800 ? code - 0x1000 : code);\n    return HAL_OK;\n}\n","cases":[{"name":"\u5de6 \u2192 \u53f3","sequence":[0,1],"verdict":"WRONG_DEVICE","first_step":1,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}]},{"name":"\u53f3 \u2192 \u5de6 \u2192 \u53f3","sequence":[1,0,1],"verdict":"WRONG_DEVICE","first_step":2,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":2,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}]},{"name":"\u5de6 \u2192 \u53f3 \u2192 \u53f3","sequence":[0,1,1],"verdict":"WRONG_DEVICE","first_step":1,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}]},{"name":"\u5de6 \u2192 \u5de6 \u2192 \u53f3","sequence":[0,0,1],"verdict":"WRONG_DEVICE","first_step":2,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}]},{"name":"\u53f3 \u2192 \u5de6","sequence":[1,0],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":2,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u5de6","sequence":[0],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u53f3","sequence":[1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u53f3 \u2192 \u53f3 \u2192 \u5de6 \u2192 \u5de6 \u2192 \u53f3 \u2192 \u53f3","sequence":[1,1,0,0,1,1],"verdict":"WRONG_DEVICE","first_step":4,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":2,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":3,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":4,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"},{"step":5,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":["U3"],"status":0,"reply":[22,128],"verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"},{"status":0,"raw":360,"expected":"U4","verdict":"WRONG_DEVICE","detail":"\u9884\u671f U4 (CH1)\uff0c\u5b9e\u9645\u8def\u5f84 U1 \u2192 U2 CH0 \u2192 U3"}]}]},"after":{"code":"#include \u003cstdint.h\u003e\n#include \"stm32f1xx_hal.h\"\n\nextern I2C_HandleTypeDef hi2c1;\n\nenum { MUX_ADDR = 0x70, TMP_ADDR = 0x48, TIMEOUT_MS = 30 };\n\n/* side: 0 = left, 1 = right. Only consume *raw on HAL_OK. */\nHAL_StatusTypeDef read_temperature(int side, int16_t *raw)\n{\n    static int cached_side = -1;\n    HAL_StatusTypeDef status;\n    uint8_t bytes[2];\n\n    if (!raw || (side != 0 \u0026\u0026 side != 1))\n        return HAL_ERROR;\n\n    /* Keep the last successful selection across samples. */\n    if (cached_side != side) {\n        uint8_t mask = (uint8_t)(1U \u003c\u003c side);\n        status = HAL_I2C_Master_Transmit(\u0026hi2c1, MUX_ADDR \u003c\u003c 1, \u0026mask, 1, TIMEOUT_MS);\n        if (status != HAL_OK)\n            return status;\n        cached_side = side;\n    }\n\n    status = HAL_I2C_Mem_Read(\u0026hi2c1, TMP_ADDR \u003c\u003c 1, 0x00, I2C_MEMADD_SIZE_8BIT,\n                              bytes, sizeof bytes, TIMEOUT_MS);\n    if (status != HAL_OK)\n        return status;\n\n    /* TMP102 in normal 12-bit mode, signed, in units of 1/16 degree C. */\n    int code = (bytes[0] \u003c\u003c 4) | (bytes[1] \u003e\u003e 4);\n    *raw = (int16_t)(code \u003e= 0x800 ? code - 0x1000 : code);\n    return HAL_OK;\n}\n","cases":[{"name":"\u5de6 \u2192 \u53f3","sequence":[0,1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u53f3 \u2192 \u5de6 \u2192 \u53f3","sequence":[1,0,1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":2,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u5de6 \u2192 \u53f3 \u2192 \u53f3","sequence":[0,1,1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u5de6 \u2192 \u5de6 \u2192 \u53f3","sequence":[0,0,1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u53f3 \u2192 \u5de6","sequence":[1,0],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":2,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u5de6","sequence":[0],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u53f3","sequence":[1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},{"name":"\u53f3 \u2192 \u53f3 \u2192 \u5de6 \u2192 \u5de6 \u2192 \u53f3 \u2192 \u53f3","sequence":[1,1,0,0,1,1],"verdict":"PASS","first_step":null,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":2,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":2,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":3,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":4,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":4,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":5,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]}],"source_sha256":"f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05"},"verified":true,"patch":"--- a/acquire.c\n+++ b/acquire.c\n@@ -16,7 +16,7 @@\n         return HAL_ERROR;\n \n     /* Keep the last successful selection across samples. */\n-    if (cached_side \u0026\u0026 cached_side != side) {\n+    if (cached_side != side) {\n         uint8_t mask = (uint8_t)(1U \u003c\u003c side);\n         status = HAL_I2C_Master_Transmit(\u0026hi2c1, MUX_ADDR \u003c\u003c 1, \u0026mask, 1, TIMEOUT_MS);\n         if (status != HAL_OK)\n","verification":{"mode":"\u957f\u5ea6 1\u20134 \u5168\u90e8\u987a\u5e8f \u00b7 \u540c\u6e29 \u00b7 \u8d1f\u6e29 \u00b7 \u9009\u901a\u4e0e\u8bfb\u53d6\u5931\u8d25\u6062\u590d","passed":34,"total":34,"checks":[{"test":"\u5de6","verdict":"PASS"},{"test":"\u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6 \u2192 \u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6 \u2192 \u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6 \u2192 \u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u5de6 \u2192 \u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3 \u2192 \u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3 \u2192 \u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3 \u2192 \u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u5de6 \u2192 \u53f3 \u2192 \u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6 \u2192 \u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6 \u2192 \u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6 \u2192 \u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u5de6 \u2192 \u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3 \u2192 \u5de6 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3 \u2192 \u5de6 \u2192 \u53f3","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3 \u2192 \u53f3 \u2192 \u5de6","verdict":"PASS"},{"test":"\u53f3 \u2192 \u53f3 \u2192 \u53f3 \u2192 \u53f3","verdict":"PASS"},{"test":"\u540c\u6e29\u5f02\u6e90","verdict":"PASS"},{"test":"\u5e26\u7b26\u53f7\u6e29\u5ea6","verdict":"PASS"},{"test":"\u9009\u901a NACK \u540e\u91cd\u8bd5","verdict":"PASS"},{"test":"\u8bfb\u6e29\u5ea6 NACK \u540e\u91cd\u8bd5","verdict":"PASS"}],"fault_injection":{"name":"\u5de6 \u2192 \u53f3 \u2192 \u53f3","sequence":[0,1,1],"verdict":"NO_ACK","first_step":1,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U4","responders":[],"status":1,"reply":[],"verdict":"NO_ACK","detail":"\u6ce8\u5165\u5f00\u5173\u5199\u5165 NACK\uff0c\u4fdd\u6301\u4e0a\u6b21\u901a\u9053\u72b6\u6001","injected":"select"},{"step":2,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":1,"raw":0,"expected":"U4","verdict":"NO_ACK","detail":"\u6ce8\u5165\u5f00\u5173\u5199\u5165 NACK\uff0c\u4fdd\u6301\u4e0a\u6b21\u901a\u9053\u72b6\u6001"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]},"read_fault":{"name":"\u5de6 \u2192 \u53f3 \u2192 \u53f3","sequence":[0,1,1],"verdict":"NO_ACK","first_step":1,"events":[{"step":0,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[1],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":0,"mask":1,"expected":"U3","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x01"},{"step":0,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":1,"mask":1,"expected":"U3","responders":["U3"],"status":0,"reply":[22,128],"verdict":"PASS","detail":"U3 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"},{"step":1,"op":"tx","address":224,"reg":null,"reg_size":0,"size":1,"data":[2],"file":"acquire.c","line":21,"func":"read_temperature","mask_before":1,"mask":2,"expected":"U4","responders":["U2"],"status":0,"reply":[],"verdict":"PASS","detail":"\u5199\u5165\u5b8c\u6210\u540e\u9009\u901a\u63a9\u7801\u4e3a 0x02"},{"step":1,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":[],"status":1,"reply":[],"verdict":"NO_ACK","detail":"\u6ce8\u5165 U4 \u8bfb\u53d6 NACK\uff0c\u9009\u901a\u72b6\u6001\u4e0d\u53d8","injected":"read"},{"step":2,"op":"mem_read","address":144,"reg":0,"reg_size":1,"size":2,"data":[],"file":"acquire.c","line":27,"func":"read_temperature","mask_before":2,"mask":2,"expected":"U4","responders":["U4"],"status":0,"reply":[26,48],"verdict":"PASS","detail":"U4 \u662f\u552f\u4e00\u53ef\u5e94\u7b54\u7684\u4f20\u611f\u5668"}],"results":[{"status":0,"raw":360,"expected":"U3","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"},{"status":1,"raw":0,"expected":"U4","verdict":"NO_ACK","detail":"\u6ce8\u5165 U4 \u8bfb\u53d6 NACK\uff0c\u9009\u901a\u72b6\u6001\u4e0d\u53d8"},{"status":0,"raw":419,"expected":"U4","verdict":"PASS","detail":"\u8def\u5f84\u4e0e\u6e29\u5ea6\u8fd4\u56de\u503c\u4e00\u81f4"}]}},"analysis":"acquire.c \u7b2c27\u884c\u53f3\u4fa7\u8bfb\u53d6\u65f6\uff0cU2 \u4ecd\u4fdd\u6301\u63a9\u7801 0x01\uff0c\u5b9e\u9645\u7531 CH0 \u7684 U3 \u5e94\u7b54\uff0c\u9884\u671f\u4e3a CH1 \u7684 U4\u3002\u6839\u56e0\u662f\u7b2c19\u884c\u5c06 cached_side \u4e3a 0 \u8bef\u5224\u4e3a\u5047\uff0c\u5bfc\u81f4\u5de6\u5207\u53f3\u65f6\u8df3\u8fc7\u7b2c21\u884c\u7684\u901a\u9053\u5199\u5165\u3002\u4ec5\u6bd4\u8f83\u7f13\u5b58\u4e0e\u76ee\u6807\u4fa7\u5373\u53ef\u6062\u590d\u5207\u6362\u5e76\u4fdd\u7559\u540c\u4fa7\u7f13\u5b58\u4f18\u5316\u3002","stimulus_raw":[360,419],"entry":"read_temperature","targets":["U3","U4"],"plan_reason":"\u7528\u6237\u660e\u786e\u6307\u5b9a\u5de6\u4fa7 U3\u3001\u53f3\u4fa7 U4\uff0c\u7f51\u8868\u663e\u793a\u4e24\u8005\u5206\u522b\u8fde\u63a5 U2 \u7684\u901a\u9053 0 \u548c 1\uff0c\u5730\u5740\u5747\u4e3a 0x48\u3002\u9009\u62e9\u5de6\u4fa7\u540e cached_side \u4e3a 0\uff0c\u5bfc\u81f4\u5207\u6362\u6761\u4ef6\u6052\u5047\uff0c\u540e\u7eed\u53f3\u8bfb\u4ecd\u53ef\u80fd\u8bbf\u95ee U3\uff0c\u56e0\u6b64\u4f18\u5148\u6d4b\u8bd5\u5de6\u540e\u53f3\u53ca\u91cd\u590d\u5207\u6362\u5e8f\u5217\u3002"}</script>
+  <script>"use strict";
+// The report is a recording. Never interpret net names, C source or model output as HTML.
+const report = JSON.parse(document.querySelector("#record").textContent);
+const {topology, targets} = report;
+const {mcu, mux, sensors} = topology;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, ...nodes) => {
+  const item = document.createElement(tag);
+  if (cls) item.className = cls;
+  item.append(...nodes);
+  return item;
+};
+const span = (text, cls = "") => el("span", cls, text);
+const mono = text => span(text, "mono");
+function svg(tag, attrs, ...children) {
+  const v = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attrs)) v.setAttribute(name, value);
+  v.append(...children);
+  return v;
+}
+function icon(name, size = 18) {
+  const paths = {
+    records: "M6 3H15L19 7V21H5V3ZM9 9H12M9 13H15M9 17H15",
+    download: "M12 3V15M7 10L12 15L17 10M4 15V20H20V15",
+    network: "M2 10H6V14H2ZM18 4H22V8H18ZM18 16H22V20H18ZM6 12H10L15 6H18M10 12L15 18H18",
+    pins: "M6 6H18V18H6ZM10 3V6M14 3V6M10 18V21M14 18V21M3 10H6M3 14H6M18 10H21M18 14H21M10 10H14V14H10Z",
+    prev: "M6 5V19M18 5L9 12L18 19Z", next: "M18 5V19M6 5L15 12L6 19Z",
+    play: "M6 4L19 12L6 20Z", pause: "M6 5H9V19H6ZM15 5H18V19H15Z",
+    focus: "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15M15 12A3 3 0 1 0 9 12A3 3 0 1 0 15 12",
+    close: "M6 6L18 18M18 6L6 18", tick: "M4 12L9 17L20 6",
+    down: "M6 9L12 15L18 9", right: "M9 6L15 12L9 18", arrow: "M4 12H20M14 6L20 12L14 18",
+    code: "M7 7L2 12L7 17M17 7L22 12L17 17M15 3L9 21",
+    alert: "M12 4L22 20H2L12 4ZM12 10V14M12 17H12.01",
+    cases: "M4 6H5M4 12H5M4 18H5M9 6H20M9 12H20M9 18H20",
+    check: "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M8 12L11 15L16 9"
+  };
+  return svg("svg", {width:size, height:size, viewBox:"0 0 24 24", "aria-hidden":"true",
+    fill:["play", "pause"].includes(name) ? "currentColor" : "none",
+    stroke:"currentColor", "stroke-width":1.8, "stroke-linejoin":"round", "stroke-linecap":"round"
+  }, svg("path", {d:paths[name]}));
+}
+for (const elem of document.querySelectorAll("[data-icon]")) elem.prepend(icon(elem.dataset.icon));
+
+const verdictLabels = {
+  PASS:"通过", WRONG_DEVICE:"器件错读", MULTIPLE:"多器件应答风险", NO_ACK:"无应答",
+  INVALID_ADDRESS:"地址参数无效", UNSUPPORTED:"超出模拟范围", NO_READ:"未执行读取",
+  HAL_ERROR:"调用失败", DATA_MISMATCH:"数据不一致", RECOVERY_FAILED:"故障恢复失败"
+};
+const opNames = {tx:"写", rx:"读", mem_write:"写", mem_read:"读"};
+const apiNames = {
+  tx:"HAL_I2C_Master_Transmit", rx:"HAL_I2C_Master_Receive",
+  mem_write:"HAL_I2C_Mem_Write", mem_read:"HAL_I2C_Mem_Read"
+};
+const verdictName = key => verdictLabels[key] || key;
+const statusName = code => ["HAL_OK", "HAL_ERROR", "HAL_BUSY", "HAL_TIMEOUT"][code] ?? String(code);
+const hex = n => Number.isInteger(n) ? "0x" + n.toString(16).toUpperCase().padStart(2, "0") : "—";
+const bytes = values => values?.length ? values.map(n => hex(n).slice(2)).join(" ") : "—";
+const num = n => String(n).padStart(2, "0");
+const sensor = ref => sensors.find(s => s.ref === ref);
+const side = n => ["左", "右"][n] ?? ("测点 " + n);
+const channel = n => "CH" + n;
+const shortRef = (ref, size=8) => ref.length <= size ? ref : ref.slice(0,size-3)+"…"+ref.slice(-2);
+const isRead = e => e.op === "rx" || e.op === "mem_read";
+const addr7 = e => Math.floor(e.address / 2);
+const isSwitch = e => addr7(e) === mux.address;
+const channels = mask => Array.from({length:8}, (_, i) => i).filter(i => (mask >> i) & 1);
+const route = mask => channels(mask).map(channel).join(" + ") || "全部断开";
+const fail = c => c.verdict !== "PASS";
+const count = view => view.cases.filter(c => !fail(c)).length + " / " + view.cases.length;
+const injections = [
+  {key:"fault_injection", name:"第二次选通 NACK", type:"select"},
+  {key:"read_fault", name:"传感器读取 NACK", type:"read"}
+].filter(item => report.after && report.verification?.[item.key]);
+const state = {stage:"before", pane:"event", test:0, pos:0, timer:null, resume:null, injection:null};
+const view = () => report[state.stage];
+const test = () => state.injection ? report.verification[state.injection.key] : view().cases[state.test];
+function isInjected(event) {
+  if (!state.injection || event.verdict !== "NO_ACK") return false;
+  if (event.injected) return event.injected === state.injection.type;
+  // Early traces only had one fault scenario and no event-level marker.
+  return !report.verification.read_fault && state.injection.type === "select"
+    && event.op === "tx" && isSwitch(event);
+}
+
+// A bad result from the C function can occur after a successful exchange, or
+// without any bus traffic. Give that check its own timeline stop, not a fake read.
+function stops(c) {
+  const steps = [];
+  let i = 0;
+  for (const [step, sideIndex] of c.sequence.entries()) {
+    const result = c.results[step];
+    const verdict = result?.verdict ?? (step === (c.first_step ?? 0) ? c.verdict : "PASS");
+    let matched = false;
+    const start = i;
+    while (i < c.events.length && c.events[i].step === step) {
+      const event = c.events[i++];
+      matched ||= event.verdict === verdict;
+      steps.push(event);
+    }
+    if (i === start || (verdict !== "PASS" && !matched)) {
+      steps.push({check:true, step, verdict, mask:steps.at(-1)?.mask ?? 0,
+        detail:result?.detail, expected:targets[sideIndex], responders:[], status:result?.status});
+    }
+  }
+  return steps;
+}
+function firstIssue(c) {
+  const list = stops(c);
+  const nack = list.findIndex(isInjected);
+  if (nack >= 0) return nack;
+  if (!fail(c)) return -1;
+  const index = list.findIndex(e => e.verdict === c.verdict &&
+    (c.first_step == null || c.first_step === e.step));
+  return index < 0 ? list.findIndex(fail) : index;
+}
+function showDialog(title, ...elements) {
+  stopPlayback();
+  $("dialogTitle").textContent = title;
+  $("dialogBody").replaceChildren(...elements);
+  if (!$("dialog").open) $("dialog").showModal();
+  $("dialogBody").scrollTop = 0;
+}
+$("close").onclick = () => $("dialog").close();
+$("dialog").onclick = e => {
+  if (e.target === $("dialog")) {
+    const rect = e.target.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientY < rect.top || e.clientX > rect.right || e.clientY > rect.bottom)
+      e.target.close();
+  }
+};
+$("download").onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {type:"application/json"}));
+  const a = el("a");
+  a.download = "who-answered.json";
+  a.href = url;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
+
+// The order follows the netlist, not the left/right labels in the user's intent.
+const branches = sensors.slice().sort((a,b) => a.channel - b.channel);
+const phone = matchMedia("(max-width: 630px)");
+// Keep the comparison legible even on boards with a long chain of probes.
+// All responders stay in the recording and in the wiring inspector.
+function focusedPair(e) {
+  if (branches.length === 2) return branches;
+  const refs = new Set();
+  for (const ref of [e.expected, ...e.responders, ...targets]) {
+    if (sensor(ref)) refs.add(ref);
+    if (refs.size === 2) break;
+  }
+  return branches.filter(p => refs.has(p.ref));
+}
+function wiringDialog(ref) {
+  const rows = [];
+  const event = stops(test())[state.pos];
+  for (const part of [mcu, mux, ...branches]) {
+    const role = part === mcu ? "主控" : part === mux ? "上游开关"
+      : channel(part.channel) + " · " + branchState(event,part).tag;
+    const links = part === mcu || part === mux
+      ? [["SCL",part.scl],["SDA",part.sda]]
+      : [["SC" + part.channel + " → SCL",part.scl],["SD" + part.channel + " → SDA",part.sda]];
+    if (part.straps) links.push(["A2 / A1 / A0", ["A2","A1","A0"].map(k=>part.straps[k]).join(" / ")]);
+    if (part.add0) links.push(["ADD0",part.add0]);
+    const row = el("section", "net-row" + (ref === part.ref ? " chosen" : ""),
+      el("strong", "", mono(part.ref), " · ", part.part, span(role, "tag")));
+    if (part !== mcu) row.append(span("设备地址"),mono(hex(part.address)));
+    for (const [pin, net] of links) row.append(span(pin, "mono"), mono(net));
+    rows.push(row);
+  }
+  showDialog("网表接线", el("p", "small", "主控显示端口，开关与各支路显示网络名。地址均为 7 位。"), ...rows);
+  const selected = $("dialogBody").querySelector(".chosen");
+  if (selected) centerIn($("dialogBody"),selected,true);
+}
+$("wiring").onclick = () => wiringDialog();
+const label = (x, y, value, cls = "") => svg("text", {x,y,class:cls}, String(value));
+const path = d => svg("path", {d});
+
+// Each orthogonal bend offsets the corner of the second wire as well as its ends.
+function cables(x1, y1, x2, y2, color, direction, via = null) {
+  const g = svg("g", {class:"trace " + color});
+  const bend = Math.sign(y2-y1);
+  for (const offset of [-9, 9]) {
+    const a = y1+offset, b = y2+offset;
+    const turn = (via ?? (x1+x2)/2) - bend*offset;
+    const d = bend ? "M"+x1+" "+a+" H"+(turn-10)+" q10 0 10 "+(bend*10)+
+      " V"+(b-bend*10)+" q0 "+(bend*10)+" 10 "+(bend*10)+" H"+x2
+      : "M"+x1+" "+a+" H"+x2;
+    g.append(path(d));
+    if (direction) {
+      const sign = offset < 0 ? 1 : direction;
+      g.append(svg("path", {d, class:sign === 1 ? "pulse" : "pulse back"}));
+      const x = bend ? x2 - 36 : (x1+x2)/2;
+      g.append(svg("path", {class:"arrow", d:"M"+(x-sign*4)+" "+(b-4)+" l"+(sign*5)+" 4 l"+(-sign*5)+" 4"}));
+    }
+  }
+  return g;
+}
+function chip(part, x, y, w, h, labelText, tone, small = false) {
+  const type = part === mcu ? "master" : part === mux ? "switcher" : "probe";
+  const g = svg("g", {transform:"translate("+x+" "+y+")", class:"chip "+type+" "+tone,
+    role:"button", tabindex:0, "aria-label":part.ref+" "+part.part+" "+labelText+"，查看接线"});
+  const l = -w/2, t = -h/2;
+  const pitch = Math.min(15, Math.floor(h/8));
+  for (let n=-3; n<=3; n++) {
+    for (const x of [l-5, -l]) g.append(svg("rect", {x,y:n*pitch-2,width:5,height:4,rx:1,class:"lead"}));
+  }
+  g.append(svg("rect", {x:l,y:t,width:w,height:h,rx:9,class:"package"}));
+  const inset = small ? 12 : 16;
+  const right = -l-inset;
+  g.append(label(l+inset, -25, shortRef(part.ref,5), "ref"),
+    label(right, -25, part === mcu ? "主控" : hex(part.address), "addr end"),
+    label(l+inset, 4, shortRef(part.part,13), "part"),
+    svg("circle", {cx:l+inset+4,cy:29,r:3.5}),
+    label(l+inset+15, 29, labelText, "role"));
+  g.append(svg("title", {}, part.ref+" · "+part.part+" · "+labelText+" · 点击查看接线"));
+  g.onclick = () => wiringDialog(part.ref);
+  g.onkeydown = event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      g.onclick();
+    }
+  };
+  return g;
+}
+function branchState(e, part) {
+  const target = e.expected === part.ref;
+  const reply = e.responders.includes(part.ref);
+  const open = (e.mask >> part.channel) & 1;
+  if (reply) {
+    const multiple = e.responders.length > 1;
+    const ok = !multiple && target && !fail(e);
+    return {tone:ok ? "hit" : "fault", tag:multiple ? (target ? "目标 · 应答" : "共同应答")
+      : (ok ? "命中目标" : "实际应答"), direction:isRead(e) ? -1 : 1};
+  }
+  if (target && open && isInjected(e) && isRead(e)) return {tone:"fault", tag:"目标未应答"};
+  if (target && !e.check && !isSwitch(e)) return {tone:"target", tag:"预期器件"};
+  if (open) return {tone:"enabled", tag:target ? "目标 · 已选通" : "已选通"};
+  return {tone:"off", tag:target ? "目标 · 断开" : "未选通"};
+}
+function drawCircuit(e) {
+  const pair = focusedPair(e);
+  $("subset").hidden = pair.length === branches.length;
+  $("subset").textContent = "图示 " + pair.length + "/" + branches.length + " 颗";
+  const small = phone.matches;
+  const h = small ? 294 : 298;
+  const cy = h/2;
+  const diagram = svg("svg", {viewBox:"0 0 "+(small?350:860)+" "+h,
+    role:"group", "aria-label":"当前事务的访问路径", class:small ? "compact" : "wide"});
+  const bus = e.check ? "off" : fail(e) ? "fault" : "hit";
+  const dir = e.check || !e.responders.length ? 0 : isRead(e) ? -1 : 1;
+  const switchLabel = e.responders.includes(mux.ref) ? "开关应答" : "总线开关";
+  const nodes = [];
+  if (small) {
+    diagram.append(cables(139,57,211,57,bus,dir), label(175,31,mcu.scl,"wire"),
+      label(175,84,mcu.sda,"wire"));
+    nodes.push(chip(mcu,72,57,134,100,"I²C 接口","cpu",true),
+      chip(mux,278,57,134,100,switchLabel,"mux",true));
+  } else {
+    diagram.append(cables(204,cy,337,cy,bus,dir),
+      label(270,cy-30,mcu.scl+" · SCL","wire"),
+      label(270,cy+31,mcu.sda+" · SDA","wire"));
+    nodes.push(chip(mcu,117,cy,174,114,"I²C 接口","cpu"),
+      chip(mux,417,cy,160,134,switchLabel,"mux"));
+  }
+  pair.forEach((part,i) => {
+    const {tone,tag,direction} = branchState(e,part);
+    if (small) {
+      const x = i ? 278 : 72;
+      const g = svg("g", {class:"trace "+tone});
+      for (const delta of [-7,7]) {
+        const px = x+delta;
+        g.append(path(i ? "M"+px+" 107 V187" :
+          "M"+(237+delta)+" 107 V"+(130+delta)+" q0 8 -8 8 H"+(px+8)+" q-8 0 -8 8 V187"));
+        if (direction) {
+          const sign = delta < 0 ? 1 : direction;
+          g.append(svg("path",{class:"arrow",d:"M"+(px-3)+" "+(166-sign*3)+" l3 "+(sign*4)+" l3 "+(-sign*4)}));
+        }
+      }
+      diagram.append(g, label(x+34,166,channel(part.channel),"wire "+tone));
+      nodes.push(chip(part,x,237,134,100,tag,tone,true));
+    } else {
+      const j = i-(pair.length-1)/2;
+      const dest = cy+j*145;
+      diagram.append(cables(497,cy+j*44,669,dest,tone,direction,589-Math.abs(j)*13),
+        label(632,dest-30,channel(part.channel),"wire "+tone));
+      nodes.push(chip(part,749,dest,160,106,tag,tone));
+    }
+  });
+  diagram.append(...nodes);
+  $("diagram").replaceChildren(diagram);
+
+  const bits = el("div", "bits");
+  for (let i=7; i>=0; --i) {
+    const enabled = (e.mask>>i)&1;
+    const bit = span(i, enabled ? "on" : "");
+    bit.title = channel(i) + (enabled ? " 已选通" : " 断开");
+    bits.append(bit);
+  }
+  const value = el("b", "mono", hex(e.mask));
+  value.title = "事务前 " + hex(e.mask_before ?? e.mask) + "，事务后 " + hex(e.mask);
+  const desc = span(route(e.mask),"mono");
+  desc.title = desc.textContent;
+  $("mask").replaceChildren(span(shortRef(mux.ref,5) + " 控制字"), value, bits, desc);
+}
+
+function outcome(e) {
+  if (isInjected(e)) return isSwitch(e) ? "模拟选通失败，保留原通道" : "模拟读失败，传感器未应答";
+  const nack = state.injection && test().events.find(isInjected);
+  if (nack && e.step > nack.step && e.expected === nack.expected &&
+      isRead(e) && e.responders[0] === e.expected && !fail(e))
+    return "重试已读到目标器件";
+  if (e.verdict === "WRONG_DEVICE") {
+    return e.status === 0 && isRead(e) ? "通信成功，读错了器件" : "应答器件与目标不符";
+  }
+  if (e.verdict === "MULTIPLE") return "多颗器件可能同时应答";
+  if (e.verdict === "NO_ACK") return "没有器件应答";
+  if (e.verdict === "DATA_MISMATCH") return "返回值与回放数据不符";
+  if (fail(e)) return verdictName(e.verdict);
+  if (e.check) return "本次调用通过";
+  if (isSwitch(e) && isRead(e)) return "已读取开关控制字";
+  if (isSwitch(e)) return e.mask ? "开关已更新选通状态" : "开关已断开全部通道";
+  if (isRead(e)) return "读取成功，器件匹配";
+  return "写入事务完成";
+}
+function explain(e) {
+  const want = sensor(e.expected);
+  const actual = sensor(e.responders[0]);
+  if (e.verdict === "WRONG_DEVICE" && want && actual) {
+    const same = want.address === actual.address;
+    return "目标 " + want.ref + " 接在 " + channel(want.channel) + "，当前由 "
+      + channel(actual.channel) + " 的 " + actual.ref + " 应答。"
+      + (same ? "两者地址相同，仅凭 ACK 无法区分。" : "请核对请求地址与通道。");
+  }
+  if (e.verdict === "MULTIPLE") return "多颗可达器件匹配该地址，无法确定唯一应答者。模拟返回的合成字节不可信。";
+  if (isInjected(e)) {
+    const status = test().results[e.step]?.status;
+    const failure = isSwitch(e) ? "注入选通 NACK，保留原通道。" : "注入读取 NACK，当前读数无效。";
+    if (status === 0) return failure + "采集函数仍返回 HAL_OK，请检查错误处理。";
+    return failure + "采集函数返回 " + statusName(status) + "。继续回放可检查重试结果。";
+  }
+  if (e.verdict === "NO_ACK" && isSwitch(e)) return e.detail || "开关未应答，本次写入未改变选通状态。";
+  if (e.verdict === "NO_ACK") return !e.mask && want
+    ? "开关的所有通道均已断开，无法访问下游的 " + want.ref + "。"
+    : "当前路径中没有匹配该地址的器件，请核对选通状态和地址。";
+  if (e.verdict === "INVALID_ADDRESS") return e.detail || "请核对传给 HAL 的设备地址及左移方式。";
+  if (e.verdict === "NO_READ") return "本轮采集没有记录到有效的读事务。";
+  if (e.verdict === "DATA_MISMATCH") return "请核对采集函数中的数据转换和最终返回值。";
+  if (fail(e)) return e.detail || verdictName(e.verdict);
+  if (isSwitch(e) && isRead(e)) return "开关 " + mux.ref + " 返回当前控制字 " + hex(e.mask) + "。";
+  if (isSwitch(e)) return "控制字从 " + hex(e.mask_before) + " 更新为 " + hex(e.mask)
+    + "。此次写入由 " + mux.ref + " 应答，采集目标为 " + e.expected + "。";
+  if (isRead(e) && actual) return "选通 " + channel(actual.channel) + " 后，只有 " + actual.ref
+    + " 能响应地址 " + hex(actual.address) + "，与采集目标一致。";
+  return "当前事务未检测到异常。";
+}
+
+function headline(e) {
+  const bad = fail(e);
+  const result = el("div", "conclusion", el("h1", "", outcome(e)));
+  if (e.status != null) {
+    const ok = e.status === 0;
+    const badge = el("span", "status mono " + (ok?"good":"bad"),
+      icon(ok ? "check":"alert",15),statusName(e.status));
+    badge.title = e.check ? "采集函数的返回状态" : "模拟 HAL 调用的返回状态";
+    result.append(badge);
+  }
+  const place = side(test().sequence[e.step]) + "侧";
+  const request = e.verdict === "INVALID_ADDRESS" ? "HAL 参数 " + hex(e.address)
+    : (opNames[e.op] || e.op) + " " + hex(addr7(e)) + (e.reg == null ? "" : " · 寄存器 " + hex(e.reg));
+  const line = el("div","caption",span("第 " + (e.step+1) + " 次采集 · " + place),
+    span(e.check ? "调用结果" : request));
+  if (e.file && e.line) line.append(mono(e.file+":"+e.line));
+  $("headline").className = bad ? "is-fault" : "";
+  $("headline").replaceChildren(result,line);
+
+  function metric(desc, text, ref, cls) {
+    const part = sensor(ref);
+    const val = el("div","value", mono(part ? shortRef(text) : text));
+    if (part) val.append(mono(channel(part.channel)));
+    return el("div","metric "+cls,span(desc),val);
+  }
+  const refs = e.responders;
+  const shown = refs.length > 2 ? refs.length+" 颗" : refs.map(ref=>shortRef(ref,5)).join(" + ");
+  const display = e.check ? verdictName(e.verdict) : shown || "无应答";
+  const target = metric("采集目标",e.expected || "—",e.expected,"expected");
+  const actual = metric(e.check ? "结果检查" : isSwitch(e) ? "开关应答" : "实际应答",
+    display, refs.length === 1 ? refs[0] : null, bad ? "bad" : "good");
+  const stimulus = report.stimulus_raw?.[test().sequence[e.step]];
+  const sample = test().results[e.step];
+  const lastRead = test().events.filter(event => event.step === e.step && isRead(event)).pop();
+  if (Number.isFinite(stimulus)) {
+    const temp = sample?.status === 0 && Number.isFinite(sample.raw) &&
+      e === lastRead && refs.length === 1 && sensor(refs[0]);
+    target.append(span("设定 " + stimulus/16 + " °C", "reading"));
+    if (temp) actual.append(span("返回 " + sample.raw/16 + " °C", "reading"));
+    else if (isSwitch(e)) actual.append(span("掩码 " + hex(e.mask),"reading"));
+    else actual.append(span("返回 —","reading"));
+  }
+  target.title = e.expected || "—";
+  actual.title = refs.join(" + ") || display;
+  $("compare").replaceChildren(target, icon("arrow",22), actual);
+}
+
+function facts(pairs) {
+  const list = el("dl","facts");
+  for (const [key,value] of pairs) list.append(el("dt","",key),el("dd","mono",value || "—"));
+  return list;
+}
+function codeLine(line, i, active) {
+  const row = el("div",active ? "row active":"row",span(i,"ln"));
+  const content = el("code","");
+  // Lexical accents only. Never infer C semantics from the displayed snippet.
+  for (const token of line.split(/(\/\/.*|"(?:\\.|[^"\\])*"|\b(?:if|else|for|return|const|static|void|int|unsigned|u?int\d+_t|0x[0-9a-fA-F]+[uUlL]*|HAL_I2C_\w+)\b)/g)) {
+    if (!token) continue;
+    const style = token.startsWith("//") ? "comment" : token.startsWith("HAL_I2C_") ? "hal"
+      : /^(?:if|else|for|return|const|static|void|int|unsigned|u?int\d+_t)$/.test(token) ? "kw"
+      : /^(?:0x|")/.test(token) ? "literal" : "";
+    content.append(style ? span(token,style) : token);
+  }
+  row.append(content);
+  return row;
+}
+
+function codeView(e, compact) {
+  const lines = view().code.split(/\r?\n/);
+  const match = e.file === report.source && e.line > 0 && e.line <= lines.length;
+  const panel = el("div", compact ? "snippet" : "source");
+  const loc = mono(report.source + (match ? ":"+e.line : ""));
+  const top = el("div","file",icon("code",16),loc);
+  if (compact) {
+    const go = el("button","flat","查看源码",icon("right",14));
+    go.onclick = () => selectPane("source");
+    top.append(go);
+  }
+  panel.append(top);
+  if (!match && !e.check && e.file) {
+    panel.append(el("p","small","调用位置在 " + e.file + ":" + e.line + "，未包含该文件。"));
+    if (compact) return panel;
+  }
+  const doc = el("div","code mono");
+  doc.tabIndex = 0;
+  const first = compact && match ? e.line : 1;
+  const last = compact ? Math.min(lines.length,first+4) : lines.length;
+  let finished = 0;
+  for (let i=first; i<=last; ++i) {
+    const line = lines[i-1];
+    const row = codeLine(compact ? line.trimStart() : line, i, match && e.line === i);
+    if (finished) {
+      if (i > finished + 2 || !line.trim()) break;
+      row.classList.add("context");
+    }
+    doc.append(row);
+    if (compact && !finished && (line.includes(";") || i === first+2)) finished = i;
+  }
+  panel.append(doc);
+  return panel;
+}
+function patchView() {
+  const panel = el("div","source");
+  const diff = report.patch.split(/\r?\n/);
+  const doc = el("div","code mono diff");
+  doc.tabIndex = 0;
+  let added = 0, removed = 0;
+  for (const line of diff) {
+    let cls = "";
+    if (/^(@@|--- |\+\+\+ )/.test(line)) cls = "meta";
+    else if (line.startsWith("+")) {cls="insert"; added++;}
+    else if (line.startsWith("-")) {cls="remove"; removed++;}
+    doc.append(el("div","row "+cls,line));
+  }
+  const note = report.verified ? "回归通过" : "尚未通过验证";
+  panel.append(el("div","file",mono(report.source),
+    span("+"+added,"mono good"),span("−"+removed,"mono bad"),span(note,"diff-note")), doc);
+  if (report.analysis) {
+    const details = el("details","analysis",el("summary","","模型诊断 · 原始固件"),el("p","note",report.analysis));
+    details.open = true;
+    panel.append(details);
+  }
+  return panel;
+}
+function returned(c,step) {
+  const result = c.results[step];
+  if (!result) return "无返回记录";
+  const temp = result.status === 0 && Number.isFinite(result.raw) ? " · " + result.raw/16 + " °C" : "";
+  return statusName(result.status) + temp;
+}
+function eventView(e) {
+  const panel = el("div", "details");
+  const box = el("div", "reason", el("p", "explain " + (fail(e)?"warn":"pass"),explain(e)));
+  // Link the read back to the last acknowledged control write. A failed
+  // attempt (including an injected NACK) never supersedes that selection.
+  if (!e.check && (!isSwitch(e) || e.status !== 0)) {
+    const list = stops(test());
+    for (let i = state.pos - 1; i >= 0; --i) {
+      const previous = list[i];
+      if (!isSwitch(previous) || previous.op !== "tx" || previous.status !== 0) continue;
+      const prior = el("button","flat prior",icon("prev",14),"回看上次选通",
+        span("步骤 " + num(i+1) + " · " + side(test().sequence[previous.step]) + "侧 · " + hex(previous.mask),"mono"));
+      prior.onclick = () => goTo(i);
+      box.append(prior);
+      break;
+    }
+  }
+  const pairs = [];
+  if (e.check) {
+    pairs.push(["采集入口",report.entry],["函数返回",returned(test(),e.step)]);
+  } else {
+    pairs.push(["HAL 参数",hex(e.address)],["7 位地址",e.verdict==="INVALID_ADDRESS" ? "—" : hex(addr7(e))]);
+    if (e.reg != null) pairs.push(["寄存器",hex(e.reg)]);
+    if (isRead(e)) pairs.push(["返回字节",bytes(e.reply)]);
+    else pairs.push(["发送字节",bytes(e.data)]);
+    if (e.reg == null) pairs.push(["通道掩码",hex(e.mask_before)+" → "+hex(e.mask)]);
+  }
+  const name = e.check ? "调用结果" : apiNames[e.op] || e.op;
+  const heading = el("div","function",mono(name));
+  if (!e.check) heading.append(span(e.size+" B","mono small"));
+  panel.append(heading, facts(pairs), box);
+  if (e.check) {
+    panel.append(el("p","small","调用级检查独立于 HAL 事务。温度值来自软件回放。"));
+  } else {
+    panel.append(codeView(e,true));
+  }
+  return panel;
+}
+function showInspector(e) {
+  const panel = $("inspector");
+  for (const button of $("tabs").children) {
+    const on = button.dataset.pane === state.pane;
+    button.setAttribute("aria-pressed",on);
+    if (button.dataset.pane === "patch") button.hidden = !report.patch;
+  }
+  panel.replaceChildren(state.pane === "patch" ? patchView() :
+    state.pane === "source" ? codeView(e,false) : eventView(e));
+  panel.scrollTop = 0;
+  focusCode();
+}
+function focusCode() {
+  const panel = $("inspector");
+  const current = panel.querySelector(".active");
+  if (state.pane === "patch") {
+    const edit = panel.querySelector(".insert,.remove");
+    if (edit) centerIn(edit.parentNode,edit,true);
+  } else if (current && state.pane === "source") {
+    const pane = current.parentNode;
+    centerIn(pane,current,true);
+    const api = current.querySelector(".hal");
+    if (api) centerIn(pane,api,false);
+  }
+}
+window.addEventListener("resize", focusCode);
+
+function records() {
+  const contents = [];
+  const counts = [["原始固件",count(report.before)+" 例通过"]];
+  if (report.after) counts.push(["修复副本",count(report.after)+" 例通过"]);
+  const v = report.verification;
+  if (v) counts.push(["扩展回归",v.passed+" / "+v.total+" 通过"],["回归方式",v.mode]);
+  if (report.patch) counts.push(["补丁结论",report.verified ? "验证通过":"尚未通过验证"]);
+  contents.push(facts(counts));
+  if (v?.checks?.length) {
+    const details = el("details","checks",el("summary","","查看 "+v.checks.length+" 项回归结果"));
+    const checks = el("table","calls");
+    for (const x of v.checks) {
+      const row = el("tr","",el("td","",x.test),el("td",fail(x) ? "bad" : "good",verdictName(x.verdict)));
+      checks.append(row);
+    }
+    details.append(checks);
+    contents.push(details);
+  }
+  contents.push(...injectionButtons());
+  if (report.intent) contents.push(el("h3","","测点约定"),el("p","note",report.intent));
+  const run = el("table","calls");
+  const tr = (...data) => el("tr","",...data.map(x => el("td","",x)));
+  run.append(tr("采集","目标","函数返回值","判定"));
+  test().sequence.forEach((s,i) => {
+    const result = test().results[i];
+    const label = result?.verdict ? span(verdictName(result.verdict),fail(result) ? "bad" : "good") : "—";
+    run.append(tr(num(i+1), side(s)+"侧 "+targets[s], mono(returned(test(),i)),label));
+  });
+  const kind = state.injection ? "副本 · "+state.injection.name : state.stage === "before" ? "原始固件" : "修复副本";
+  contents.push(el("h3","",kind+" · "+test().name),run);
+  if (report.plan_reason) contents.push(el("h3","","用例设计"),el("p","note",report.plan_reason));
+  if (report.error) contents.push(el("h3","","本轮验证未完成"),el("p","note",report.error));
+  if (report.analysis) contents.push(el("h3","","模型诊断 · 原始固件"),el("p","note",report.analysis));
+  const info = [["工程",report.board],["源文件",report.source],["函数",report.entry],
+    ["模型",report.model || "未记录"],["网表 SHA-256",report.netlist_sha256],
+    ["源文件 SHA-256",report.source_sha256]];
+  if (report.after?.source_sha256) info.push(["副本 SHA-256",report.after.source_sha256]);
+  contents.push(el("h3","","运行依据"),facts(info),
+    el("p","small","报告回放运行 C 代码时记录的模拟 HAL 调用。应答器件由网表、地址和开关状态推导。温度、状态和数据来自软件模拟，未进行实板测量。"));
+  showDialog("核验记录",...contents);
+}
+$("records").onclick = records;
+$("regression").onclick = records;
+
+// Keep navigation local to each scroller. The document must not jump when a
+// transaction far along a trace is selected on a phone or a small laptop.
+function centerIn(outer, inner, vertical) {
+  const a = outer.getBoundingClientRect(), b = inner.getBoundingClientRect();
+  const start = vertical ? "top" : "left";
+  const size = vertical ? "height" : "width";
+  outer[vertical ? "scrollTop" : "scrollLeft"] += b[start]-a[start]+(b[size]-a[size])/2;
+}
+function short(e) {
+  if (e.check) return "返回检查";
+  if (isSwitch(e) && !isRead(e)) return e.status ? "选通失败" : "选通 " + hex(e.mask);
+  if (isInjected(e) && isRead(e)) return "读取 NACK";
+  if (e.verdict === "INVALID_ADDRESS") return "地址无效";
+  return (isRead(e) ? "读取 " : "写入 ") + hex(addr7(e));
+}
+function timeline(list) {
+  const c = test();
+  const button = $("cases");
+  const index = state.resume ? "NACK" : num(state.test+1) + " / " + num(view().cases.length);
+  button.replaceChildren(icon("cases"),span(c.name,"case-name"),mono(index),icon("down",15));
+  button.title = "选择测试 · " + c.name + " · " + verdictName(c.verdict);
+  $("counter").textContent = "步骤 "+num(state.pos+1)+" / "+num(list.length);
+  $("prev").disabled = state.pos === 0;
+  $("next").disabled = state.pos === list.length-1;
+  $("play").disabled = list.length < 2;
+  const injected = list.some(isInjected);
+  $("jump").hidden = !fail(c) && !injected;
+  $("jump").lastChild.textContent = injected ? "定位 NACK" : "首个异常";
+  const flow = $("flow");
+  const keepFocus = flow.contains(document.activeElement);
+  const groups = [];
+  let lastStep = -1;
+  for (const [i,e] of list.entries()) {
+    if (lastStep !== e.step) {
+      lastStep = e.step;
+      const title = span(side(c.sequence[e.step]) + "侧 · 目标 " + shortRef(e.expected),"call-name");
+      title.title = e.expected;
+      const result = c.results[e.step];
+      if (result?.status === 0 && Number.isFinite(result.raw)) {
+        const prefix = result.verdict === "MULTIPLE" ? "合成值 " : "返回 ";
+        const reading = span(prefix+result.raw/16+" °C", result.verdict && fail(result) ? "bad" : "");
+        title.append(reading);
+      }
+      groups.push(el("div","group",title,el("div","steps")));
+    }
+    const name = short(e);
+    const part = el("button", "event" + (fail(e) ? " fault" : ""), mono(num(i+1)),span(name));
+    part.setAttribute("aria-current", String(i === state.pos));
+    part.setAttribute("aria-label", "第 "+(i+1)+" 项 "+name+" · "+verdictName(e.verdict));
+    part.title = verdictName(e.verdict) + (e.line ? " · "+e.file+":"+e.line : "");
+    if (isRead(e) && e.responders.length) {
+      const refs = e.responders.length > 2 ? e.responders.length+" 颗" : e.responders.map(ref=>shortRef(ref)).join(" + ");
+      part.append(span("→ "+refs,"which mono"));
+      part.title += " · " + e.responders.join(" + ");
+    }
+    if (fail(e)) part.append(icon("alert",15));
+    part.onclick = () => goTo(i);
+    groups.at(-1).lastElementChild.append(part);
+  }
+  const oldLeft = flow.scrollLeft;
+  flow.replaceChildren(...groups);
+  flow.scrollLeft = oldLeft;
+  const current = flow.querySelector('[aria-current="true"]');
+  if (keepFocus) current.focus({preventScroll:true});
+  const a = flow.getBoundingClientRect(), b = current.getBoundingClientRect();
+  if (b.left < a.left || b.right > a.right) centerIn(flow,current,false);
+}
+function renderPanel() {
+  $("stages").hidden = !report.after || !!state.resume;
+  $("injected").hidden = !state.resume;
+  if (state.injection) $("injected").querySelector("b").textContent = "副本 · "+state.injection.name;
+  for (const key of ["before","after"]) $(key).setAttribute("aria-pressed",key===state.stage);
+  const list = stops(test()), e = list[state.pos];
+  headline(e);
+  drawCircuit(e);
+  timeline(list);
+  showInspector(e);
+}
+function selectPane(pane) {
+  stopPlayback();
+  state.pane = pane;
+  showInspector(stops(test())[state.pos]);
+}
+function goTo(pos) {
+  stopPlayback();
+  state.pos = Math.max(0,Math.min(pos,stops(test()).length-1));
+  renderPanel();
+}
+function selectCase(i) {
+  state.resume = null;
+  state.injection = null;
+  state.test = i;
+  state.pane = "event";
+  const bad = firstIssue(test());
+  goTo(bad < 0 ? stops(test()).length - 1 : bad);
+}
+function injectionButtons() {
+  return injections.filter(item => item !== state.injection).map(item => {
+    const button = el("button","outline inject",icon("play",14),"回放故障注入 · "+item.name);
+    button.dataset.injection = item.key;
+    button.onclick = () => {
+      $("dialog").close();
+      state.resume ??= {stage:state.stage,pane:state.pane,pos:state.pos};
+      state.injection = item;
+      state.stage="after";
+      state.pane="event";
+      goTo(Math.max(0,firstIssue(test())));
+    };
+    return button;
+  });
+}
+$("resume").onclick = () => {
+  Object.assign(state,state.resume);
+  state.resume=null;
+  state.injection=null;
+  goTo(state.pos);
+};
+function chooseCase() {
+  const table = el("div","list");
+  const fields = report.after ? ["before", "after"] : ["before"];
+  const countHead = key => (key === "before" ? "原始 " : "副本 ") + count(report[key]);
+  table.append(el("div","test-row small",span("选择用例"), ...fields.map(k => span(countHead(k)))));
+  view().cases.forEach((c,i) => {
+    const option = el("button","test-row",el("span","test-name", mono(num(i+1)), span(c.name)));
+    if (!state.resume && i === state.test) option.setAttribute("aria-current","true");
+    for (const key of fields) {
+      const other = report[key].cases[i];
+      const ok = !fail(other);
+      option.append(el("span", ok ? "good" : "bad", icon(ok?"tick":"alert",15),verdictName(other.verdict)));
+    }
+    option.onclick = () => { $("dialog").close(); selectCase(i); };
+    table.append(option);
+  });
+  table.append(...injectionButtons());
+  showDialog("测试用例", table, el("p","small","每条序列从复位状态开始，序列中的各次采集共享开关状态。数字为通过数与用例总数。"));
+}
+
+// A patch may insert a missing switch write. Match the operation in the same
+// sampling call, not the old event index, so two read results stay comparable.
+function selectStage(stage) {
+  if (stage === state.stage) return;
+  const prev = stops(test());
+  const anchor = prev[state.pos];
+  const matches = e => e.step === anchor.step && e.op === anchor.op;
+  const occurrence = prev.slice(0,state.pos+1).filter(matches).length;
+  state.stage = stage;
+  const list = stops(test());
+  const match = list.filter(matches)[occurrence-1] || list.filter(e=>e.step===anchor.step).pop();
+  goTo(match ? list.indexOf(match) : list.length-1);
+}
+function transport() {
+  $("play").setAttribute("aria-label",state.timer ? "暂停" : "播放");
+  $("play").replaceChildren(icon(state.timer ? "pause" : "play"));
+  $("diagram").classList.toggle("playing",!!state.timer);
+}
+function stopPlayback() {
+  clearInterval(state.timer);
+  state.timer = null;
+  transport();
+}
+function togglePlay() {
+  if (state.timer) return stopPlayback();
+  const last = stops(test()).length - 1;
+  if (last <= 0) return;
+  if (state.pos === last) goTo(0);
+  state.timer = setInterval(() => {
+    state.pos++;
+    renderPanel();
+    if (state.pos >= last) stopPlayback();
+  }, 1700);
+  transport();
+}
+
+for (const el of document.querySelectorAll("[data-pane]")) el.onclick = () => selectPane(el.dataset.pane);
+for (const el of document.querySelectorAll("[data-stage]")) el.onclick = () => selectStage(el.dataset.stage);
+$("cases").onclick = chooseCase;
+$("prev").onclick = () => goTo(state.pos - 1);
+$("next").onclick = () => goTo(state.pos + 1);
+$("jump").onclick = () => { state.pane="event"; goTo(firstIssue(test())); };
+$("play").onclick = togglePlay;
+document.addEventListener("keydown", event => {
+  if ($("dialog").open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const key = event.key;
+  if (key === "ArrowLeft" || key === "ArrowRight") goTo(state.pos + (key === "ArrowLeft"?-1:1));
+  else if (key === " " && !event.target.closest('button,[role="button"]')) togglePlay();
+  else return;
+  event.preventDefault();
+});
+phone.addEventListener("change",() => drawCircuit(stops(test())[state.pos]));
+
+document.title = (report.title || "谁在应答？") + " · " + report.source;
+$("boardName").textContent = report.board;
+$("boardName").title = report.board;
+$("origin").textContent = report.source + "  /  " + report.entry + "()"
+  + (report.netlist_sha256 ? "  ·  网表 " + report.netlist_sha256.slice(0,12) : "");
+if (report.after) {
+  if (!report.verified) $("after").textContent = "候选";
+  const v = report.verification;
+  const note = report.verified ? "扩展回归" : "未通过验证";
+  const info = v && report.verified ? v.passed+" / "+v.total : "";
+  $("regression").classList.add(report.verified?"good":"bad");
+  $("regression").append(icon(report.verified?"check":"alert",15), note, mono(info), icon("right",14));
+}
+const first = view().cases.findIndex(fail);
+selectCase(first < 0 ? 0 : first);
+</script>
+</body>
+</html>

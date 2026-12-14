@@ -1,0 +1,156 @@
+{
+  "matrix": {
+    "missed": {
+      "outcomes": {
+        "WRONG_DEVICE": 16,
+        "PASS": 14
+      },
+      "source_sha256": "120e9101def3d2946919aa57605c9b1716f440b503b66391417e964e83da4802",
+      "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+      "expected": 30
+    },
+    "normal": {
+      "outcomes": {
+        "PASS": 30
+      },
+      "source_sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05",
+      "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+      "expected": 30
+    },
+    "both": {
+      "outcomes": {
+        "MULTIPLE": 30
+      },
+      "source_sha256": "2b6900002b218fb9cf11fe390527ce89ae72e9bc667e379e90c011c1e3958a43",
+      "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+      "expected": 30
+    },
+    "off": {
+      "outcomes": {
+        "NO_ACK": 30
+      },
+      "source_sha256": "2df759dbc3e801f67bb780f6700d877f719233d8dfa81b610aa82bfb9a92c68c",
+      "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+      "expected": 30
+    },
+    "swapped": {
+      "outcomes": {
+        "WRONG_DEVICE": 30
+      },
+      "source_sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05",
+      "netlist_sha256": "b302a7a4e01f775a38a1475fb7221172276e20bbde8154ebe9f7c89d3522491c",
+      "expected": 30
+    }
+  },
+  "codex_replay": {
+    "verdict": "VERIFIED",
+    "before": {
+      "WRONG_DEVICE": 5,
+      "PASS": 3
+    },
+    "after": {
+      "PASS": 8
+    },
+    "first_difference": {
+      "step": 1,
+      "op": "mem_read",
+      "address": 144,
+      "reg": 0,
+      "reg_size": 1,
+      "size": 2,
+      "data": [],
+      "file": "acquire.c",
+      "line": 27,
+      "func": "read_temperature",
+      "mask_before": 1,
+      "mask": 1,
+      "expected": "U4",
+      "responders": [
+        "U3"
+      ],
+      "status": 0,
+      "reply": [
+        22,
+        128
+      ],
+      "verdict": "WRONG_DEVICE",
+      "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+    },
+    "additional": {
+      "passed": 34,
+      "total": 34
+    }
+  },
+  "equal": [
+    {
+      "visible": [
+        {
+          "status": 0,
+          "raw": 400
+        },
+        {
+          "status": 0,
+          "raw": 400
+        }
+      ],
+      "bytes": [
+        [
+          25,
+          0
+        ],
+        [
+          25,
+          0
+        ]
+      ],
+      "address7": [
+        72,
+        72
+      ],
+      "actual": [
+        [
+          "U3"
+        ],
+        [
+          "U3"
+        ]
+      ],
+      "verdict": "WRONG_DEVICE"
+    },
+    {
+      "visible": [
+        {
+          "status": 0,
+          "raw": 400
+        },
+        {
+          "status": 0,
+          "raw": 400
+        }
+      ],
+      "bytes": [
+        [
+          25,
+          0
+        ],
+        [
+          25,
+          0
+        ]
+      ],
+      "address7": [
+        72,
+        72
+      ],
+      "actual": [
+        [
+          "U3"
+        ],
+        [
+          "U4"
+        ]
+      ],
+      "verdict": "PASS"
+    }
+  ]
+}

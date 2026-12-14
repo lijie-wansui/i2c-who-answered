@@ -1,0 +1,2737 @@
+{
+  "schema": 1,
+  "title": "谁在应答？",
+  "board": "baseline",
+  "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+  "source": "acquire.c",
+  "source_sha256": "120e9101def3d2946919aa57605c9b1716f440b503b66391417e964e83da4802",
+  "intent": "左侧应读 U3，右侧应读 U4。两侧温度有时相同，检查并在副本验证修复。",
+  "topology": {
+    "mcu": {
+      "ref": "U1",
+      "part": "STM32F103C8T6",
+      "sda": "PB7",
+      "scl": "PB6"
+    },
+    "mux": {
+      "ref": "U2",
+      "part": "TCA9548APWR",
+      "address": 112,
+      "sda": "I2C1_SDA",
+      "scl": "I2C1_SCL",
+      "straps": {
+        "A0": "GND",
+        "A1": "GND",
+        "A2": "GND"
+      }
+    },
+    "sensors": [
+      {
+        "ref": "U3",
+        "part": "TMP102AIDRLR",
+        "address": 72,
+        "channel": 0,
+        "sda": "CH0_SDA",
+        "scl": "CH0_SCL",
+        "add0": "GND"
+      },
+      {
+        "ref": "U4",
+        "part": "TMP102AIDRLR",
+        "address": 72,
+        "channel": 1,
+        "sda": "CH1_SDA",
+        "scl": "CH1_SCL",
+        "add0": "GND"
+      }
+    ]
+  },
+  "model": "OpenAI / gpt-6.3-astra · 记录复演",
+  "before": {
+    "code": "#include <stdint.h>\n#include \"stm32f1xx_hal.h\"\n\nextern I2C_HandleTypeDef hi2c1;\n\nenum { MUX_ADDR = 0x70, TMP_ADDR = 0x48, TIMEOUT_MS = 30 };\n\n/* side: 0 = left, 1 = right. Only consume *raw on HAL_OK. */\nHAL_StatusTypeDef read_temperature(int side, int16_t *raw)\n{\n    static int cached_side = -1;\n    HAL_StatusTypeDef status;\n    uint8_t bytes[2];\n\n    if (!raw || (side != 0 && side != 1))\n        return HAL_ERROR;\n\n    /* Keep the last successful selection across samples. */\n    if (cached_side && cached_side != side) {\n        uint8_t mask = (uint8_t)(1U << side);\n        status = HAL_I2C_Master_Transmit(&hi2c1, MUX_ADDR << 1, &mask, 1, TIMEOUT_MS);\n        if (status != HAL_OK)\n            return status;\n        cached_side = side;\n    }\n\n    status = HAL_I2C_Mem_Read(&hi2c1, TMP_ADDR << 1, 0x00, I2C_MEMADD_SIZE_8BIT,\n                              bytes, sizeof bytes, TIMEOUT_MS);\n    if (status != HAL_OK)\n        return status;\n\n    /* TMP102 in normal 12-bit mode, signed, in units of 1/16 degree C. */\n    int code = (bytes[0] << 4) | (bytes[1] >> 4);\n    *raw = (int16_t)(code >= 0x800 ? code - 0x1000 : code);\n    return HAL_OK;\n}\n",
+    "cases": [
+      {
+        "name": "左 → 右",
+        "sequence": [
+          0,
+          1
+        ],
+        "verdict": "WRONG_DEVICE",
+        "first_step": 1,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 右",
+        "sequence": [
+          1,
+          0,
+          1
+        ],
+        "verdict": "WRONG_DEVICE",
+        "first_step": 2,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 右",
+        "sequence": [
+          0,
+          1,
+          1
+        ],
+        "verdict": "WRONG_DEVICE",
+        "first_step": 1,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 右",
+        "sequence": [
+          0,
+          0,
+          1
+        ],
+        "verdict": "WRONG_DEVICE",
+        "first_step": 2,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左",
+        "sequence": [
+          1,
+          0
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "左",
+        "sequence": [
+          0
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "右",
+        "sequence": [
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 左 → 左 → 右 → 右",
+        "sequence": [
+          1,
+          1,
+          0,
+          0,
+          1,
+          1
+        ],
+        "verdict": "WRONG_DEVICE",
+        "first_step": 4,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 4,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          },
+          {
+            "step": 5,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U4",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U4",
+            "verdict": "WRONG_DEVICE",
+            "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+          }
+        ]
+      }
+    ]
+  },
+  "after": {
+    "code": "#include <stdint.h>\n#include \"stm32f1xx_hal.h\"\n\nextern I2C_HandleTypeDef hi2c1;\n\nenum { MUX_ADDR = 0x70, TMP_ADDR = 0x48, TIMEOUT_MS = 30 };\n\n/* side: 0 = left, 1 = right. Only consume *raw on HAL_OK. */\nHAL_StatusTypeDef read_temperature(int side, int16_t *raw)\n{\n    static int cached_side = -1;\n    HAL_StatusTypeDef status;\n    uint8_t bytes[2];\n\n    if (!raw || (side != 0 && side != 1))\n        return HAL_ERROR;\n\n    /* Keep the last successful selection across samples. */\n    if (cached_side != side) {\n        uint8_t mask = (uint8_t)(1U << side);\n        status = HAL_I2C_Master_Transmit(&hi2c1, MUX_ADDR << 1, &mask, 1, TIMEOUT_MS);\n        if (status != HAL_OK)\n            return status;\n        cached_side = side;\n    }\n\n    status = HAL_I2C_Mem_Read(&hi2c1, TMP_ADDR << 1, 0x00, I2C_MEMADD_SIZE_8BIT,\n                              bytes, sizeof bytes, TIMEOUT_MS);\n    if (status != HAL_OK)\n        return status;\n\n    /* TMP102 in normal 12-bit mode, signed, in units of 1/16 degree C. */\n    int code = (bytes[0] << 4) | (bytes[1] >> 4);\n    *raw = (int16_t)(code >= 0x800 ? code - 0x1000 : code);\n    return HAL_OK;\n}\n",
+    "cases": [
+      {
+        "name": "左 → 右",
+        "sequence": [
+          0,
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 右",
+        "sequence": [
+          1,
+          0,
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 右",
+        "sequence": [
+          0,
+          1,
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 右",
+        "sequence": [
+          0,
+          0,
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左",
+        "sequence": [
+          1,
+          0
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "左",
+        "sequence": [
+          0
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "右",
+        "sequence": [
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 左 → 左 → 右 → 右",
+        "sequence": [
+          1,
+          1,
+          0,
+          0,
+          1,
+          1
+        ],
+        "verdict": "PASS",
+        "first_step": null,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              1
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x01"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 1,
+            "expected": "U3",
+            "responders": [
+              "U3"
+            ],
+            "status": 0,
+            "reply": [
+              22,
+              128
+            ],
+            "verdict": "PASS",
+            "detail": "U3 是唯一可应答的传感器"
+          },
+          {
+            "step": 4,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              2
+            ],
+            "file": "acquire.c",
+            "line": 21,
+            "func": "read_temperature",
+            "mask_before": 1,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x02"
+          },
+          {
+            "step": 4,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          },
+          {
+            "step": 5,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "acquire.c",
+            "line": 27,
+            "func": "read_temperature",
+            "mask_before": 2,
+            "mask": 2,
+            "expected": "U4",
+            "responders": [
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              26,
+              48
+            ],
+            "verdict": "PASS",
+            "detail": "U4 是唯一可应答的传感器"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 360,
+            "expected": "U3",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          },
+          {
+            "status": 0,
+            "raw": 419,
+            "expected": "U4",
+            "verdict": "PASS",
+            "detail": "路径与温度返回值一致"
+          }
+        ]
+      }
+    ],
+    "source_sha256": "f90501404d0cb430c18fbe2a2a67d4cbad6bb43d15b29accab073038aea50a05"
+  },
+  "verified": true,
+  "patch": "--- a/acquire.c\n+++ b/acquire.c\n@@ -16,7 +16,7 @@\n         return HAL_ERROR;\n \n     /* Keep the last successful selection across samples. */\n-    if (cached_side && cached_side != side) {\n+    if (cached_side != side) {\n         uint8_t mask = (uint8_t)(1U << side);\n         status = HAL_I2C_Master_Transmit(&hi2c1, MUX_ADDR << 1, &mask, 1, TIMEOUT_MS);\n         if (status != HAL_OK)\n",
+  "verification": {
+    "mode": "长度 1–4 全部顺序 · 同温 · 负温 · 选通与读取失败恢复",
+    "passed": 34,
+    "total": 34,
+    "checks": [
+      {
+        "test": "左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左 → 左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左 → 左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左 → 右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 左 → 右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右 → 左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右 → 左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右 → 右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "左 → 右 → 右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左 → 左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左 → 左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左 → 右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 左 → 右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右 → 左 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右 → 左 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右 → 右 → 左",
+        "verdict": "PASS"
+      },
+      {
+        "test": "右 → 右 → 右 → 右",
+        "verdict": "PASS"
+      },
+      {
+        "test": "同温异源",
+        "verdict": "PASS"
+      },
+      {
+        "test": "带符号温度",
+        "verdict": "PASS"
+      },
+      {
+        "test": "选通 NACK 后重试",
+        "verdict": "PASS"
+      },
+      {
+        "test": "读温度 NACK 后重试",
+        "verdict": "PASS"
+      }
+    ],
+    "fault_injection": {
+      "name": "左 → 右 → 右",
+      "sequence": [
+        0,
+        1,
+        1
+      ],
+      "verdict": "NO_ACK",
+      "first_step": 1,
+      "events": [
+        {
+          "step": 0,
+          "op": "tx",
+          "address": 224,
+          "reg": null,
+          "reg_size": 0,
+          "size": 1,
+          "data": [
+            1
+          ],
+          "file": "acquire.c",
+          "line": 21,
+          "func": "read_temperature",
+          "mask_before": 0,
+          "mask": 1,
+          "expected": "U3",
+          "responders": [
+            "U2"
+          ],
+          "status": 0,
+          "reply": [],
+          "verdict": "PASS",
+          "detail": "写入完成后选通掩码为 0x01"
+        },
+        {
+          "step": 0,
+          "op": "mem_read",
+          "address": 144,
+          "reg": 0,
+          "reg_size": 1,
+          "size": 2,
+          "data": [],
+          "file": "acquire.c",
+          "line": 27,
+          "func": "read_temperature",
+          "mask_before": 1,
+          "mask": 1,
+          "expected": "U3",
+          "responders": [
+            "U3"
+          ],
+          "status": 0,
+          "reply": [
+            22,
+            128
+          ],
+          "verdict": "PASS",
+          "detail": "U3 是唯一可应答的传感器"
+        },
+        {
+          "step": 1,
+          "op": "tx",
+          "address": 224,
+          "reg": null,
+          "reg_size": 0,
+          "size": 1,
+          "data": [
+            2
+          ],
+          "file": "acquire.c",
+          "line": 21,
+          "func": "read_temperature",
+          "mask_before": 1,
+          "mask": 1,
+          "expected": "U4",
+          "responders": [],
+          "status": 1,
+          "reply": [],
+          "verdict": "NO_ACK",
+          "detail": "注入开关写入 NACK，保持上次通道状态",
+          "injected": "select"
+        },
+        {
+          "step": 2,
+          "op": "tx",
+          "address": 224,
+          "reg": null,
+          "reg_size": 0,
+          "size": 1,
+          "data": [
+            2
+          ],
+          "file": "acquire.c",
+          "line": 21,
+          "func": "read_temperature",
+          "mask_before": 1,
+          "mask": 2,
+          "expected": "U4",
+          "responders": [
+            "U2"
+          ],
+          "status": 0,
+          "reply": [],
+          "verdict": "PASS",
+          "detail": "写入完成后选通掩码为 0x02"
+        },
+        {
+          "step": 2,
+          "op": "mem_read",
+          "address": 144,
+          "reg": 0,
+          "reg_size": 1,
+          "size": 2,
+          "data": [],
+          "file": "acquire.c",
+          "line": 27,
+          "func": "read_temperature",
+          "mask_before": 2,
+          "mask": 2,
+          "expected": "U4",
+          "responders": [
+            "U4"
+          ],
+          "status": 0,
+          "reply": [
+            26,
+            48
+          ],
+          "verdict": "PASS",
+          "detail": "U4 是唯一可应答的传感器"
+        }
+      ],
+      "results": [
+        {
+          "status": 0,
+          "raw": 360,
+          "expected": "U3",
+          "verdict": "PASS",
+          "detail": "路径与温度返回值一致"
+        },
+        {
+          "status": 1,
+          "raw": 0,
+          "expected": "U4",
+          "verdict": "NO_ACK",
+          "detail": "注入开关写入 NACK，保持上次通道状态"
+        },
+        {
+          "status": 0,
+          "raw": 419,
+          "expected": "U4",
+          "verdict": "PASS",
+          "detail": "路径与温度返回值一致"
+        }
+      ]
+    },
+    "read_fault": {
+      "name": "左 → 右 → 右",
+      "sequence": [
+        0,
+        1,
+        1
+      ],
+      "verdict": "NO_ACK",
+      "first_step": 1,
+      "events": [
+        {
+          "step": 0,
+          "op": "tx",
+          "address": 224,
+          "reg": null,
+          "reg_size": 0,
+          "size": 1,
+          "data": [
+            1
+          ],
+          "file": "acquire.c",
+          "line": 21,
+          "func": "read_temperature",
+          "mask_before": 0,
+          "mask": 1,
+          "expected": "U3",
+          "responders": [
+            "U2"
+          ],
+          "status": 0,
+          "reply": [],
+          "verdict": "PASS",
+          "detail": "写入完成后选通掩码为 0x01"
+        },
+        {
+          "step": 0,
+          "op": "mem_read",
+          "address": 144,
+          "reg": 0,
+          "reg_size": 1,
+          "size": 2,
+          "data": [],
+          "file": "acquire.c",
+          "line": 27,
+          "func": "read_temperature",
+          "mask_before": 1,
+          "mask": 1,
+          "expected": "U3",
+          "responders": [
+            "U3"
+          ],
+          "status": 0,
+          "reply": [
+            22,
+            128
+          ],
+          "verdict": "PASS",
+          "detail": "U3 是唯一可应答的传感器"
+        },
+        {
+          "step": 1,
+          "op": "tx",
+          "address": 224,
+          "reg": null,
+          "reg_size": 0,
+          "size": 1,
+          "data": [
+            2
+          ],
+          "file": "acquire.c",
+          "line": 21,
+          "func": "read_temperature",
+          "mask_before": 1,
+          "mask": 2,
+          "expected": "U4",
+          "responders": [
+            "U2"
+          ],
+          "status": 0,
+          "reply": [],
+          "verdict": "PASS",
+          "detail": "写入完成后选通掩码为 0x02"
+        },
+        {
+          "step": 1,
+          "op": "mem_read",
+          "address": 144,
+          "reg": 0,
+          "reg_size": 1,
+          "size": 2,
+          "data": [],
+          "file": "acquire.c",
+          "line": 27,
+          "func": "read_temperature",
+          "mask_before": 2,
+          "mask": 2,
+          "expected": "U4",
+          "responders": [],
+          "status": 1,
+          "reply": [],
+          "verdict": "NO_ACK",
+          "detail": "注入 U4 读取 NACK，选通状态不变",
+          "injected": "read"
+        },
+        {
+          "step": 2,
+          "op": "mem_read",
+          "address": 144,
+          "reg": 0,
+          "reg_size": 1,
+          "size": 2,
+          "data": [],
+          "file": "acquire.c",
+          "line": 27,
+          "func": "read_temperature",
+          "mask_before": 2,
+          "mask": 2,
+          "expected": "U4",
+          "responders": [
+            "U4"
+          ],
+          "status": 0,
+          "reply": [
+            26,
+            48
+          ],
+          "verdict": "PASS",
+          "detail": "U4 是唯一可应答的传感器"
+        }
+      ],
+      "results": [
+        {
+          "status": 0,
+          "raw": 360,
+          "expected": "U3",
+          "verdict": "PASS",
+          "detail": "路径与温度返回值一致"
+        },
+        {
+          "status": 1,
+          "raw": 0,
+          "expected": "U4",
+          "verdict": "NO_ACK",
+          "detail": "注入 U4 读取 NACK，选通状态不变"
+        },
+        {
+          "status": 0,
+          "raw": 419,
+          "expected": "U4",
+          "verdict": "PASS",
+          "detail": "路径与温度返回值一致"
+        }
+      ]
+    }
+  },
+  "analysis": "acquire.c 第27行右侧读取时，U2 仍保持掩码 0x01，实际由 CH0 的 U3 应答，预期为 CH1 的 U4。根因是第19行将 cached_side 为 0 误判为假，导致左切右时跳过第21行的通道写入。仅比较缓存与目标侧即可恢复切换并保留同侧缓存优化。",
+  "stimulus_raw": [
+    360,
+    419
+  ],
+  "entry": "read_temperature",
+  "targets": [
+    "U3",
+    "U4"
+  ],
+  "plan_reason": "用户明确指定左侧 U3、右侧 U4，网表显示两者分别连接 U2 的通道 0 和 1，地址均为 0x48。选择左侧后 cached_side 为 0，导致切换条件恒假，后续右读仍可能访问 U3，因此优先测试左后右及重复切换序列。"
+}

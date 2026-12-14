@@ -1,0 +1,6084 @@
+{
+  "schema": 1,
+  "title": "谁在应答？",
+  "board": "baseline",
+  "netlist_sha256": "03da9dd46d8001b083fa05e8940a39a855c25fe70d7b7b0641df7e6d2cce3d59",
+  "source": "both.c",
+  "source_sha256": "2b6900002b218fb9cf11fe390527ce89ae72e9bc667e379e90c011c1e3958a43",
+  "intent": "左侧读 U3，右侧读 U4。",
+  "topology": {
+    "mcu": {
+      "ref": "U1",
+      "part": "STM32F103C8T6",
+      "sda": "PB7",
+      "scl": "PB6"
+    },
+    "mux": {
+      "ref": "U2",
+      "part": "TCA9548APWR",
+      "address": 112,
+      "sda": "I2C1_SDA",
+      "scl": "I2C1_SCL",
+      "straps": {
+        "A0": "GND",
+        "A1": "GND",
+        "A2": "GND"
+      }
+    },
+    "sensors": [
+      {
+        "ref": "U3",
+        "part": "TMP102AIDRLR",
+        "address": 72,
+        "channel": 0,
+        "sda": "CH0_SDA",
+        "scl": "CH0_SCL",
+        "add0": "GND"
+      },
+      {
+        "ref": "U4",
+        "part": "TMP102AIDRLR",
+        "address": 72,
+        "channel": 1,
+        "sda": "CH1_SDA",
+        "scl": "CH1_SCL",
+        "add0": "GND"
+      }
+    ]
+  },
+  "model": "",
+  "before": {
+    "code": "#include <stdint.h>\n#include \"stm32f1xx_hal.h\"\n\nextern I2C_HandleTypeDef hi2c1;\n\nenum { MUX_ADDR = 0x70, TMP_ADDR = 0x48, TIMEOUT_MS = 30 };\n\n/* side: 0 = left, 1 = right. Only consume *raw on HAL_OK. */\nHAL_StatusTypeDef read_temperature(int side, int16_t *raw)\n{\n    HAL_StatusTypeDef status;\n    uint8_t bytes[2];\n\n    if (!raw || (side != 0 && side != 1))\n        return HAL_ERROR;\n\n    uint8_t mask = 0x03;\n    status = HAL_I2C_Master_Transmit(&hi2c1, MUX_ADDR << 1, &mask, 1, TIMEOUT_MS);\n    if (status != HAL_OK)\n        return status;\n\n    status = HAL_I2C_Mem_Read(&hi2c1, TMP_ADDR << 1, 0x00, I2C_MEMADD_SIZE_8BIT,\n                              bytes, sizeof bytes, TIMEOUT_MS);\n    if (status != HAL_OK)\n        return status;\n\n    /* TMP102 in normal 12-bit mode, signed, in units of 1/16 degree C. */\n    int code = (bytes[0] << 4) | (bytes[1] >> 4);\n    *raw = (int16_t)(code >= 0x800 ? code - 0x1000 : code);\n    return HAL_OK;\n}\n",
+    "cases": [
+      {
+        "name": "左 → 右",
+        "sequence": [
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左",
+        "sequence": [
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右",
+        "sequence": [
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左",
+        "sequence": [
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左",
+        "sequence": [
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右",
+        "sequence": [
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 左",
+        "sequence": [
+          0,
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 右",
+        "sequence": [
+          0,
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 左",
+        "sequence": [
+          0,
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 右",
+        "sequence": [
+          0,
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 左",
+        "sequence": [
+          1,
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 右",
+        "sequence": [
+          1,
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 左",
+        "sequence": [
+          1,
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 右",
+        "sequence": [
+          1,
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 左 → 左",
+        "sequence": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 左 → 右",
+        "sequence": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 右 → 左",
+        "sequence": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 左 → 右 → 右",
+        "sequence": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 左 → 左",
+        "sequence": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 左 → 右",
+        "sequence": [
+          0,
+          1,
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 右 → 左",
+        "sequence": [
+          0,
+          1,
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "左 → 右 → 右 → 右",
+        "sequence": [
+          0,
+          1,
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 左 → 左",
+        "sequence": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 左 → 右",
+        "sequence": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 右 → 左",
+        "sequence": [
+          1,
+          0,
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 左 → 右 → 右",
+        "sequence": [
+          1,
+          0,
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 左 → 左",
+        "sequence": [
+          1,
+          1,
+          0,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 左 → 右",
+        "sequence": [
+          1,
+          1,
+          0,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 右 → 左",
+        "sequence": [
+          1,
+          1,
+          1,
+          0
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U3",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U3",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      },
+      {
+        "name": "右 → 右 → 右 → 右",
+        "sequence": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "verdict": "MULTIPLE",
+        "first_step": 0,
+        "events": [
+          {
+            "step": 0,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 0,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 0,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 1,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 1,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 2,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 2,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "step": 3,
+            "op": "tx",
+            "address": 224,
+            "reg": null,
+            "reg_size": 0,
+            "size": 1,
+            "data": [
+              3
+            ],
+            "file": "both.c",
+            "line": 18,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U2"
+            ],
+            "status": 0,
+            "reply": [],
+            "verdict": "PASS",
+            "detail": "写入完成后选通掩码为 0x03"
+          },
+          {
+            "step": 3,
+            "op": "mem_read",
+            "address": 144,
+            "reg": 0,
+            "reg_size": 1,
+            "size": 2,
+            "data": [],
+            "file": "both.c",
+            "line": 22,
+            "func": "read_temperature",
+            "mask_before": 3,
+            "mask": 3,
+            "expected": "U4",
+            "responders": [
+              "U3",
+              "U4"
+            ],
+            "status": 0,
+            "reply": [
+              18,
+              0
+            ],
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ],
+        "results": [
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          },
+          {
+            "status": 0,
+            "raw": 288,
+            "expected": "U4",
+            "verdict": "MULTIPLE",
+            "detail": "多颗同地址传感器可同时应答，数据不可信"
+          }
+        ]
+      }
+    ]
+  },
+  "after": null,
+  "verified": false,
+  "patch": "",
+  "verification": null,
+  "analysis": "",
+  "stimulus_raw": [
+    360,
+    419
+  ],
+  "entry": "read_temperature",
+  "targets": [
+    "U3",
+    "U4"
+  ],
+  "plan_reason": "长度 1–4 的 30 种连续采样顺序，逐条冷启动"
+}

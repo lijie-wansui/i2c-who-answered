@@ -1,0 +1,9 @@
+{
+  "verdict": "PASS",
+  "before": {
+    "PASS": 30
+  },
+  "after": null,
+  "first_difference": null,
+  "additional": null
+}

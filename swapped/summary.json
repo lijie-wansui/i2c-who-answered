@@ -1,0 +1,33 @@
+{
+  "verdict": "WRONG_DEVICE",
+  "before": {
+    "WRONG_DEVICE": 30
+  },
+  "after": null,
+  "first_difference": {
+    "step": 0,
+    "op": "mem_read",
+    "address": 144,
+    "reg": 0,
+    "reg_size": 1,
+    "size": 2,
+    "data": [],
+    "file": "correct.c",
+    "line": 27,
+    "func": "read_temperature",
+    "mask_before": 1,
+    "mask": 1,
+    "expected": "U3",
+    "responders": [
+      "U4"
+    ],
+    "status": 0,
+    "reply": [
+      26,
+      48
+    ],
+    "verdict": "WRONG_DEVICE",
+    "detail": "预期 U3 (CH1)，实际路径 U1 → U2 CH0 → U4"
+  },
+  "additional": null
+}

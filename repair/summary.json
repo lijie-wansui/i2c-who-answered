@@ -1,0 +1,39 @@
+{
+  "verdict": "VERIFIED",
+  "before": {
+    "WRONG_DEVICE": 5,
+    "PASS": 3
+  },
+  "after": {
+    "PASS": 8
+  },
+  "first_difference": {
+    "step": 1,
+    "op": "mem_read",
+    "address": 144,
+    "reg": 0,
+    "reg_size": 1,
+    "size": 2,
+    "data": [],
+    "file": "acquire.c",
+    "line": 27,
+    "func": "read_temperature",
+    "mask_before": 1,
+    "mask": 1,
+    "expected": "U4",
+    "responders": [
+      "U3"
+    ],
+    "status": 0,
+    "reply": [
+      22,
+      128
+    ],
+    "verdict": "WRONG_DEVICE",
+    "detail": "预期 U4 (CH1)，实际路径 U1 → U2 CH0 → U3"
+  },
+  "additional": {
+    "passed": 34,
+    "total": 34
+  }
+}
