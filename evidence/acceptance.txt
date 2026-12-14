@@ -1,0 +1,39 @@
+...........................................
+----------------------------------------------------------------------
+Ran 43 tests in 9.336s
+
+OK
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.229s
+
+OK
+baseline: project references, drawn connections and 42 NC markers match
+swapped: project references, drawn connections and 42 NC markers match
+baseline: verified 29 parts, 137 pins, 16 nets, 42 NC
+swapped: verified 29 parts, 137 pins, 16 nets, 42 NC
+U3.1: CH0_SCL -> CH1_SCL
+U3.6: CH0_SDA -> CH1_SDA
+U4.1: CH1_SCL -> CH0_SCL
+U4.6: CH1_SDA -> CH0_SDA
+baseline: project references, drawn connections and 42 NC markers match
+swapped: project references, drawn connections and 42 NC markers match
+PASS synthetic: 7168 pin tables, 57344 read decisions, 4096 normal-mode codes
+PASS miss       VERIFIED
+PASS normal     PASS
+PASS multi      MULTIPLE
+PASS silent     NO_ACK
+PASS swapped    WRONG_DEVICE
+PASS unknown    CLARIFY
+PASS second run: installed skill, recompiled from recorded decisions
+EDA  137 pins per board  /  4 changed pins
+missed    30 / 30  WRONG_DEVICE=16, PASS=14
+normal    30 / 30  PASS=30
+both      30 / 30  MULTIPLE=30
+off       30 / 30  NO_ACK=30
+swapped   30 / 30  WRONG_DEVICE=30
+REPLAY   VERIFIED | original tests 8 | extra 34/34
+EQUAL    25 C / 25 C  |  identical bytes, status and address  |  U3+U3 -> U3+U4
+PASS Arm compile only: samples FW.F1.1.8.7
+PASS Arm compile only: repair FW.F1.1.8.7
+ACCEPTED   offline replay + pin cross-check + CLI re-export + Arm compile
