@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-@@CSS_HASH@@'; script-src 'sha256-@@JS_HASH@@'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>谁在应答？ · I²C 总线回放</title>
+  <style>@@CSS@@</style>
+</head>
+<body>
+  <header class="mast">
+    <div class="container">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <rect width="34" height="34" rx="9" fill="#0f2637"/>
+          <path d="M8 17H14L20 10H26M14 17L20 24H26" stroke="#4ce4cd" fill="none" stroke-width="2.4"/>
+          <g fill="#fff"><circle cx="8" cy="17" r="2.8"/><circle cx="26" cy="10" r="2.8"/><circle cx="26" cy="24" r="2.8"/></g>
+        </svg>
+        <strong>谁在应答？</strong>
+      </div>
+      <span class="subtitle">I²C 总线回放</span>
+      <div class="spacer"></div>
+      <span class="scope">软件模拟<span> · 非实板测量</span></span>
+      <button id="records" class="flat" data-icon="records" aria-label="查看核验记录"><span>核验记录</span></button>
+      <button id="download" class="outline" data-icon="download" aria-label="下载完整报告 JSON" title="保存 JSON，含本次测试的 C 源码"><span>下载 JSON</span></button>
+    </div>
+  </header>
+  <noscript>离线回放需要 JavaScript。请下载此文件并在浏览器中打开。</noscript>
+  <main class="container">
+    <section class="summary" aria-label="当前回放结论">
+      <div id="headline" aria-live="polite" aria-atomic="true"></div>
+      <div id="compare"></div>
+      <div id="stages" hidden>
+        <div class="switch" role="group" aria-label="切换固件版本">
+          <button id="before" data-stage="before" aria-pressed="true">修复前</button>
+          <button id="after" data-stage="after" aria-pressed="false">修复后</button>
+        </div>
+        <button class="flat" id="regression"></button>
+      </div>
+    </section>
+    <div class="panel">
+      <section class="board" aria-label="I²C 网表路径">
+        <div class="board-head">
+          <h2 data-icon="network">网表路径</h2>
+          <span id="boardName" class="mono"></span>
+          <div class="spacer"></div>
+          <button class="flat" id="wiring" data-icon="pins">查看接线</button>
+        </div>
+        <div id="diagram"></div>
+        <div id="mask"></div>
+      </section>
+      <section class="inspector" aria-label="回放详情">
+        <nav id="tabs" aria-label="事务与代码">
+          <button data-pane="event" aria-pressed="true">事务详情</button>
+          <button data-pane="source" aria-pressed="false">C 源码</button>
+          <button data-pane="patch" aria-pressed="false" hidden>补丁差异</button>
+        </nav>
+        <div id="inspector"></div>
+      </section>
+    </div>
+    <section class="timeline panel" aria-label="测试序列">
+      <div class="controls">
+        <button id="cases" class="outline" aria-label="选择测试"></button>
+        <div class="transport">
+          <button class="flat" id="prev" data-icon="prev" title="上一笔 (←)" aria-label="上一笔"></button>
+          <button id="play" title="播放或暂停 (空格)" aria-label="播放"></button>
+          <button class="flat" id="next" data-icon="next" title="下一笔 (→)" aria-label="下一笔"></button>
+        </div>
+        <span class="mono" id="counter"></span>
+        <div class="spacer"></div>
+        <button class="flat" id="jump" data-icon="focus">首个异常</button>
+      </div>
+      <div class="flow" id="flow"></div>
+    </section>
+    <footer>
+      <span id="origin" class="mono"></span>
+      <span class="spacer"></span>
+      <span class="hint"><kbd>←</kbd> <kbd>→</kbd> 单步　<kbd>空格</kbd> 播放</span>
+    </footer>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="dialog-head">
+      <h2 id="dialogTitle"></h2>
+      <div class="spacer"></div>
+      <button id="close" class="flat" aria-label="关闭" data-icon="close"></button>
+    </div>
+    <div id="dialogBody"></div>
+  </dialog>
+  <script id="record" type="application/json">@@REPORT@@</script>
+  <script>@@JS@@</script>
+</body>
+</html>
