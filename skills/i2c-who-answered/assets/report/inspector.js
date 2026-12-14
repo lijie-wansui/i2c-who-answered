@@ -1,7 +1,8 @@
 function outcome(e) {
-  if (state.resume && e.verdict === "NO_ACK" && isSwitch(e))
-    return "模拟选通失败，保留原通道";
-  if (state.resume && e.step === 2 && isRead(e) && sensor(e.responders[0]) && !fail(e))
+  if (isInjected(e)) return isSwitch(e) ? "模拟选通失败，保留原通道" : "模拟读失败，传感器未应答";
+  const nack = state.injection && test().events.find(isInjected);
+  if (nack && e.step > nack.step && e.expected === nack.expected &&
+      isRead(e) && e.responders[0] === e.expected && !fail(e))
     return "重试已读到目标器件";
   if (e.verdict === "WRONG_DEVICE") {
     return e.status === 0 && isRead(e) ? "通信成功，读错了器件" : "应答器件与目标不符";
@@ -26,8 +27,13 @@ function explain(e) {
       + (same ? "两者地址相同，仅凭 ACK 无法区分。" : "请核对请求地址与通道。");
   }
   if (e.verdict === "MULTIPLE") return "多颗可达器件匹配该地址，无法确定唯一应答者。模拟返回的合成字节不可信。";
-  if (e.verdict === "NO_ACK" && isSwitch(e)) return (e.detail || "开关未应答，本次写入未改变选通状态")
-    + (state.resume ? "。查看后续步骤，检查是否在读取前重新选通。" : "。");
+  if (isInjected(e)) {
+    const status = test().results[e.step]?.status;
+    const failure = isSwitch(e) ? "注入选通 NACK，保留原通道。" : "注入读取 NACK，当前读数无效。";
+    if (status === 0) return failure + "采集函数仍返回 HAL_OK，请检查错误处理。";
+    return failure + "采集函数返回 " + statusName(status) + "。继续回放可检查重试结果。";
+  }
+  if (e.verdict === "NO_ACK" && isSwitch(e)) return e.detail || "开关未应答，本次写入未改变选通状态。";
   if (e.verdict === "NO_ACK") return !e.mask && want
     ? "开关的所有通道均已断开，无法访问下游的 " + want.ref + "。"
     : "当前路径中没有匹配该地址的器件，请核对选通状态和地址。";
@@ -256,7 +262,7 @@ function records() {
     details.append(checks);
     contents.push(details);
   }
-  if (injection && !state.resume) contents.push(injectionButton());
+  contents.push(...injectionButtons());
   if (report.intent) contents.push(el("h3","","测点约定"),el("p","note",report.intent));
   const run = el("table","calls");
   const tr = (...data) => el("tr","",...data.map(x => el("td","",x)));
@@ -266,7 +272,7 @@ function records() {
     const label = result?.verdict ? span(verdictName(result.verdict),fail(result) ? "bad" : "good") : "—";
     run.append(tr(num(i+1), side(s)+"侧 "+targets[s], mono(returned(test(),i)),label));
   });
-  const kind = state.resume ? "副本 · 故障注入" : state.stage === "before" ? "原始固件" : "修复副本";
+  const kind = state.injection ? "副本 · "+state.injection.name : state.stage === "before" ? "原始固件" : "修复副本";
   contents.push(el("h3","",kind+" · "+test().name),run);
   if (report.plan_reason) contents.push(el("h3","","用例设计"),el("p","note",report.plan_reason));
   if (report.analysis) contents.push(el("h3","","模型诊断 · 原始固件"),el("p","note",report.analysis));

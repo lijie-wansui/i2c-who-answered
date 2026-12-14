@@ -9,6 +9,7 @@ function centerIn(outer, inner, vertical) {
 function short(e) {
   if (e.check) return "返回检查";
   if (isSwitch(e) && !isRead(e)) return e.status ? "选通失败" : "选通 " + hex(e.mask);
+  if (isInjected(e) && isRead(e)) return "读取 NACK";
   if (e.verdict === "INVALID_ADDRESS") return "地址无效";
   return (isRead(e) ? "读取 " : "写入 ") + hex(addr7(e));
 }
@@ -22,8 +23,9 @@ function timeline(list) {
   $("prev").disabled = state.pos === 0;
   $("next").disabled = state.pos === list.length-1;
   $("play").disabled = list.length < 2;
-  $("jump").hidden = !fail(c);
-  $("jump").lastChild.textContent = state.resume && c.verdict === "NO_ACK" ? "定位 NACK" : "首个异常";
+  const injected = list.some(isInjected);
+  $("jump").hidden = !fail(c) && !injected;
+  $("jump").lastChild.textContent = injected ? "定位 NACK" : "首个异常";
   const flow = $("flow");
   const keepFocus = flow.contains(document.activeElement);
   const groups = [];
@@ -66,6 +68,7 @@ function timeline(list) {
 function renderPanel() {
   $("stages").hidden = !report.after || !!state.resume;
   $("injected").hidden = !state.resume;
+  if (state.injection) $("injected").querySelector("b").textContent = "副本 · "+state.injection.name;
   for (const key of ["before","after"]) $(key).setAttribute("aria-pressed",key===state.stage);
   const list = stops(test()), e = list[state.pos];
   headline(e);
@@ -85,25 +88,31 @@ function goTo(pos) {
 }
 function selectCase(i) {
   state.resume = null;
+  state.injection = null;
   state.test = i;
   state.pane = "event";
   const bad = firstIssue(test());
   goTo(bad < 0 ? stops(test()).length - 1 : bad);
 }
-function injectionButton() {
-  const button = el("button","outline inject",icon("play",14),"回放故障注入 · 第二次选通 NACK");
-  button.onclick = () => {
-    $("dialog").close();
-    state.resume = {stage:state.stage,pane:state.pane,pos:state.pos};
-    state.stage="after";
-    state.pane="event";
-    goTo(Math.max(0,firstIssue(injection)));
-  };
-  return button;
+function injectionButtons() {
+  return injections.filter(item => item !== state.injection).map(item => {
+    const button = el("button","outline inject",icon("play",14),"回放故障注入 · "+item.name);
+    button.dataset.injection = item.key;
+    button.onclick = () => {
+      $("dialog").close();
+      state.resume ??= {stage:state.stage,pane:state.pane,pos:state.pos};
+      state.injection = item;
+      state.stage="after";
+      state.pane="event";
+      goTo(Math.max(0,firstIssue(test())));
+    };
+    return button;
+  });
 }
 $("resume").onclick = () => {
   Object.assign(state,state.resume);
   state.resume=null;
+  state.injection=null;
   goTo(state.pos);
 };
 function chooseCase() {
@@ -122,7 +131,7 @@ function chooseCase() {
     option.onclick = () => { $("dialog").close(); selectCase(i); };
     table.append(option);
   });
-  if (injection && !state.resume) table.append(injectionButton());
+  table.append(...injectionButtons());
   showDialog("测试用例", table, el("p","small","每条序列从复位状态开始，序列中的各次采集共享开关状态。数字为通过数与用例总数。"));
 }
 

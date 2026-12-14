@@ -77,6 +77,7 @@ button:is(.flat,.outline):enabled:hover { background:#eaf0f4; color:var(--ink) }
 #injected { text-align:center; font-size:14px; color:var(--red) }
 #resume { margin-top:5px; width:100%; display:block }
 button.inject { margin:15px 0 4px; width:100%; font-size:14px; color:var(--teal) }
+button.inject + button.inject { margin-top:3px }
 #regression { font-size:13px; min-height:26px; padding:2px 4px; gap:6px; width:100%; margin-top:4px }
 .panel { border:1px solid #d7e0e7; border-radius:14px; background:white; overflow:hidden; box-shadow:0 3px 10px #20344f06 }
 div.panel { display:grid; grid-template-columns:minmax(0,1.76fr) minmax(386px,1fr) }
@@ -387,6 +388,8 @@ dialog::backdrop { background:#081a2c80 }
   .calls { font-size:13px }
   .calls td { padding:5px 3px }
   .metric .reading { font-size:12px }
+  #injected { font-size:12px }
+  button.inject { padding-inline:4px; font-size:13px; white-space:normal }
 }
 @media (max-width:400px) {
   .switch button { padding-inline:7px }

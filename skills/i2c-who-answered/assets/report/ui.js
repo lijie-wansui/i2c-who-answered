@@ -67,10 +67,20 @@ const channels = mask => Array.from({length:8}, (_, i) => i).filter(i => (mask >
 const route = mask => channels(mask).map(channel).join(" + ") || "全部断开";
 const fail = c => c.verdict !== "PASS";
 const count = view => view.cases.filter(c => !fail(c)).length + " / " + view.cases.length;
-const injection = report.after && report.verification?.fault_injection;
-const state = {stage:"before", pane:"event", test:0, pos:0, timer:null, resume:null};
+const injections = [
+  {key:"fault_injection", name:"第二次选通 NACK", type:"select"},
+  {key:"read_fault", name:"传感器读取 NACK", type:"read"}
+].filter(item => report.after && report.verification?.[item.key]);
+const state = {stage:"before", pane:"event", test:0, pos:0, timer:null, resume:null, injection:null};
 const view = () => report[state.stage];
-const test = () => state.resume ? injection : view().cases[state.test];
+const test = () => state.injection ? report.verification[state.injection.key] : view().cases[state.test];
+function isInjected(event) {
+  if (!state.injection || event.verdict !== "NO_ACK") return false;
+  if (event.injected) return event.injected === state.injection.type;
+  // Early traces only had one fault scenario and no event-level marker.
+  return !report.verification.read_fault && state.injection.type === "select"
+    && event.op === "tx" && isSwitch(event);
+}
 
 // A bad result from the C function can occur after a successful exchange, or
 // without any bus traffic. Give that check its own timeline stop, not a fake read.
@@ -95,8 +105,10 @@ function stops(c) {
   return steps;
 }
 function firstIssue(c) {
-  if (!fail(c)) return -1;
   const list = stops(c);
+  const nack = list.findIndex(isInjected);
+  if (nack >= 0) return nack;
+  if (!fail(c)) return -1;
   const index = list.findIndex(e => e.verdict === c.verdict &&
     (c.first_step == null || c.first_step === e.step));
   return index < 0 ? list.findIndex(fail) : index;

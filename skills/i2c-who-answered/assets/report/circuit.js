@@ -95,6 +95,7 @@ function branchState(e, part) {
     return {tone:ok ? "hit" : "fault", tag:multiple ? (target ? "目标 · 应答" : "共同应答")
       : (ok ? "命中目标" : "实际应答"), direction:isRead(e) ? -1 : 1};
   }
+  if (target && open && isInjected(e) && isRead(e)) return {tone:"fault", tag:"目标未应答"};
   if (target && !e.check && !isSwitch(e)) return {tone:"target", tag:"预期器件"};
   if (open) return {tone:"enabled", tag:target ? "目标 · 已选通" : "已选通"};
   return {tone:"off", tag:target ? "目标 · 断开" : "未选通"};
