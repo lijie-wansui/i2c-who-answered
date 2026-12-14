@@ -38,6 +38,10 @@
         </div>
         <button class="flat" id="regression"></button>
       </div>
+      <div id="injected" hidden>
+        <b>副本 · 故障注入</b>
+        <button id="resume" class="outline">返回用例</button>
+      </div>
     </section>
     <div class="panel">
       <section class="board" aria-label="I²C 网表路径">
@@ -45,6 +49,7 @@
           <h2 data-icon="network">网表路径</h2>
           <span id="boardName" class="mono"></span>
           <div class="spacer"></div>
+          <span id="subset" hidden></span>
           <button class="flat" id="wiring" data-icon="pins">查看接线</button>
         </div>
         <div id="diagram"></div>

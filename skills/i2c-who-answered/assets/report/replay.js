@@ -8,20 +8,22 @@ function centerIn(outer, inner, vertical) {
 }
 function short(e) {
   if (e.check) return "返回检查";
-  if (isSwitch(e)) return "选通 " + hex(e.mask);
+  if (isSwitch(e) && !isRead(e)) return e.status ? "选通失败" : "选通 " + hex(e.mask);
+  if (e.verdict === "INVALID_ADDRESS") return "地址无效";
   return (isRead(e) ? "读取 " : "写入 ") + hex(addr7(e));
 }
 function timeline(list) {
   const c = test();
   const button = $("cases");
-  const index = num(state.test+1) + " / " + num(view().cases.length);
+  const index = state.resume ? "NACK" : num(state.test+1) + " / " + num(view().cases.length);
   button.replaceChildren(icon("cases"),span(c.name,"case-name"),mono(index),icon("down",15));
   button.title = "选择测试 · " + c.name + " · " + verdictName(c.verdict);
-  $("counter").textContent = num(state.pos+1)+" / "+num(list.length);
+  $("counter").textContent = "步骤 "+num(state.pos+1)+" / "+num(list.length);
   $("prev").disabled = state.pos === 0;
   $("next").disabled = state.pos === list.length-1;
   $("play").disabled = list.length < 2;
   $("jump").hidden = !fail(c);
+  $("jump").lastChild.textContent = state.resume && c.verdict === "NO_ACK" ? "定位 NACK" : "首个异常";
   const flow = $("flow");
   const keepFocus = flow.contains(document.activeElement);
   const groups = [];
@@ -29,17 +31,29 @@ function timeline(list) {
   for (const [i,e] of list.entries()) {
     if (lastStep !== e.step) {
       lastStep = e.step;
-      const sideName = side(c.sequence[e.step]) + "侧 · " + e.expected;
-      groups.push(el("div","group",span(sideName,"call-name")));
+      const title = span(side(c.sequence[e.step]) + "侧 · 目标 " + shortRef(e.expected),"call-name");
+      title.title = e.expected;
+      const result = c.results[e.step];
+      if (result?.status === 0 && Number.isFinite(result.raw)) {
+        const prefix = result.verdict === "MULTIPLE" ? "合成值 " : "返回 ";
+        const reading = span(prefix+result.raw/16+" °C", result.verdict && fail(result) ? "bad" : "");
+        title.append(reading);
+      }
+      groups.push(el("div","group",title,el("div","steps")));
     }
     const name = short(e);
     const part = el("button", "event" + (fail(e) ? " fault" : ""), mono(num(i+1)),span(name));
     part.setAttribute("aria-current", String(i === state.pos));
     part.setAttribute("aria-label", "第 "+(i+1)+" 项 "+name+" · "+verdictName(e.verdict));
     part.title = verdictName(e.verdict) + (e.line ? " · "+e.file+":"+e.line : "");
+    if (isRead(e) && e.responders.length) {
+      const refs = e.responders.length > 2 ? e.responders.length+" 颗" : e.responders.map(ref=>shortRef(ref)).join(" + ");
+      part.append(span("→ "+refs,"which mono"));
+      part.title += " · " + e.responders.join(" + ");
+    }
     if (fail(e)) part.append(icon("alert",15));
     part.onclick = () => goTo(i);
-    groups[groups.length-1].append(part);
+    groups.at(-1).lastElementChild.append(part);
   }
   const oldLeft = flow.scrollLeft;
   flow.replaceChildren(...groups);
@@ -50,6 +64,9 @@ function timeline(list) {
   if (b.left < a.left || b.right > a.right) centerIn(flow,current,false);
 }
 function renderPanel() {
+  $("stages").hidden = !report.after || !!state.resume;
+  $("injected").hidden = !state.resume;
+  for (const key of ["before","after"]) $(key).setAttribute("aria-pressed",key===state.stage);
   const list = stops(test()), e = list[state.pos];
   headline(e);
   drawCircuit(e);
@@ -57,6 +74,7 @@ function renderPanel() {
   showInspector(e);
 }
 function selectPane(pane) {
+  stopPlayback();
   state.pane = pane;
   showInspector(stops(test())[state.pos]);
 }
@@ -66,11 +84,28 @@ function goTo(pos) {
   renderPanel();
 }
 function selectCase(i) {
+  state.resume = null;
   state.test = i;
   state.pane = "event";
   const bad = firstIssue(test());
   goTo(bad < 0 ? stops(test()).length - 1 : bad);
 }
+function injectionButton() {
+  const button = el("button","outline inject",icon("play",14),"回放故障注入 · 第二次选通 NACK");
+  button.onclick = () => {
+    $("dialog").close();
+    state.resume = {stage:state.stage,pane:state.pane,pos:state.pos};
+    state.stage="after";
+    state.pane="event";
+    goTo(Math.max(0,firstIssue(injection)));
+  };
+  return button;
+}
+$("resume").onclick = () => {
+  Object.assign(state,state.resume);
+  state.resume=null;
+  goTo(state.pos);
+};
 function chooseCase() {
   const table = el("div","list");
   const fields = report.after ? ["before", "after"] : ["before"];
@@ -78,7 +113,7 @@ function chooseCase() {
   table.append(el("div","test-row small",span("选择用例"), ...fields.map(k => span(countHead(k)))));
   view().cases.forEach((c,i) => {
     const option = el("button","test-row",el("span","test-name", mono(num(i+1)), span(c.name)));
-    if (i === state.test) option.setAttribute("aria-current","true");
+    if (!state.resume && i === state.test) option.setAttribute("aria-current","true");
     for (const key of fields) {
       const other = report[key].cases[i];
       const ok = !fail(other);
@@ -87,6 +122,7 @@ function chooseCase() {
     option.onclick = () => { $("dialog").close(); selectCase(i); };
     table.append(option);
   });
+  if (injection && !state.resume) table.append(injectionButton());
   showDialog("测试用例", table, el("p","small","每条序列从复位状态开始，序列中的各次采集共享开关状态。数字为通过数与用例总数。"));
 }
 
@@ -99,7 +135,6 @@ function selectStage(stage) {
   const matches = e => e.step === anchor.step && e.op === anchor.op;
   const occurrence = prev.slice(0,state.pos+1).filter(matches).length;
   state.stage = stage;
-  for (const key of ["before","after"]) $(key).setAttribute("aria-pressed",key===stage);
   const list = stops(test());
   const match = list.filter(matches)[occurrence-1] || list.filter(e=>e.step===anchor.step).pop();
   goTo(match ? list.indexOf(match) : list.length-1);
@@ -150,10 +185,10 @@ $("boardName").title = report.board;
 $("origin").textContent = report.source + "  /  " + report.entry + "()"
   + (report.netlist_sha256 ? "  ·  网表 " + report.netlist_sha256.slice(0,12) : "");
 if (report.after) {
-  $("stages").hidden = false;
+  if (!report.verified) $("after").textContent = "候选";
   const v = report.verification;
-  const note = report.verified ? "回归通过" : "回归未通过";
-  const info = v ? v.passed+" / "+v.total : "";
+  const note = report.verified ? "扩展回归" : "未通过验证";
+  const info = v && report.verified ? v.passed+" / "+v.total : "";
   $("regression").classList.add(report.verified?"good":"bad");
   $("regression").append(icon(report.verified?"check":"alert",15), note, mono(info), icon("right",14));
 }

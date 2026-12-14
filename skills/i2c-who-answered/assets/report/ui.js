@@ -44,9 +44,9 @@ for (const elem of document.querySelectorAll("[data-icon]")) elem.prepend(icon(e
 const verdictLabels = {
   PASS:"通过", WRONG_DEVICE:"器件错读", MULTIPLE:"多器件应答风险", NO_ACK:"无应答",
   INVALID_ADDRESS:"地址参数无效", UNSUPPORTED:"超出模拟范围", NO_READ:"未执行读取",
-  HAL_ERROR:"调用失败", DATA_MISMATCH:"数据不一致"
+  HAL_ERROR:"调用失败", DATA_MISMATCH:"数据不一致", RECOVERY_FAILED:"故障恢复失败"
 };
-const opNames = {tx:"发送", rx:"接收", mem_write:"写寄存器", mem_read:"读寄存器"};
+const opNames = {tx:"写", rx:"读", mem_write:"写", mem_read:"读"};
 const apiNames = {
   tx:"HAL_I2C_Master_Transmit", rx:"HAL_I2C_Master_Receive",
   mem_write:"HAL_I2C_Mem_Write", mem_read:"HAL_I2C_Mem_Read"
@@ -59,29 +59,38 @@ const num = n => String(n).padStart(2, "0");
 const sensor = ref => sensors.find(s => s.ref === ref);
 const side = n => ["左", "右"][n] ?? ("测点 " + n);
 const channel = n => "CH" + n;
+const shortRef = (ref, size=8) => ref.length <= size ? ref : ref.slice(0,size-3)+"…"+ref.slice(-2);
 const isRead = e => e.op === "rx" || e.op === "mem_read";
-const isSwitch = e => e.responders.includes(mux.ref) && !isRead(e);
 const addr7 = e => Math.floor(e.address / 2);
+const isSwitch = e => addr7(e) === mux.address;
 const channels = mask => Array.from({length:8}, (_, i) => i).filter(i => (mask >> i) & 1);
 const route = mask => channels(mask).map(channel).join(" + ") || "全部断开";
 const fail = c => c.verdict !== "PASS";
 const count = view => view.cases.filter(c => !fail(c)).length + " / " + view.cases.length;
-const state = {stage:"before", pane:"event", test:0, pos:0, timer:null};
+const injection = report.after && report.verification?.fault_injection;
+const state = {stage:"before", pane:"event", test:0, pos:0, timer:null, resume:null};
 const view = () => report[state.stage];
-const test = () => view().cases[state.test];
+const test = () => state.resume ? injection : view().cases[state.test];
 
 // A bad result from the C function can occur after a successful exchange, or
 // without any bus traffic. Give that check its own timeline stop, not a fake read.
 function stops(c) {
-  const steps = c.events.slice();
-  if (!steps.length || (fail(c) && !steps.some(e => e.verdict === c.verdict &&
-      (c.first_step == null || e.step === c.first_step)))) {
-    const step = c.first_step ?? Math.max(c.sequence.length - 1, 0);
-    const last = steps.filter(e => e.step <= step).pop();
-    const check = {check:true, step, verdict:c.verdict, mask:last?.mask ?? 0,
-      expected:targets[c.sequence[step]], responders:[], status:c.results[step]?.status};
-    const next = steps.findIndex(e => e.step > step);
-    steps.splice(next < 0 ? steps.length : next, 0, check);
+  const steps = [];
+  let i = 0;
+  for (const [step, sideIndex] of c.sequence.entries()) {
+    const result = c.results[step];
+    const verdict = result?.verdict ?? (step === (c.first_step ?? 0) ? c.verdict : "PASS");
+    let matched = false;
+    const start = i;
+    while (i < c.events.length && c.events[i].step === step) {
+      const event = c.events[i++];
+      matched ||= event.verdict === verdict;
+      steps.push(event);
+    }
+    if (i === start || (verdict !== "PASS" && !matched)) {
+      steps.push({check:true, step, verdict, mask:steps.at(-1)?.mask ?? 0,
+        detail:result?.detail, expected:targets[sideIndex], responders:[], status:result?.status});
+    }
   }
   return steps;
 }

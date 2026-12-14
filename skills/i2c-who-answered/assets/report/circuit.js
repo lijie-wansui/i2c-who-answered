@@ -1,22 +1,37 @@
 // The order follows the netlist, not the left/right labels in the user's intent.
 const branches = sensors.slice().sort((a,b) => a.channel - b.channel);
 const phone = matchMedia("(max-width: 630px)");
+// Keep the comparison legible even on boards with a long chain of probes.
+// All responders stay in the recording and in the wiring inspector.
+function focusedPair(e) {
+  if (branches.length === 2) return branches;
+  const refs = new Set();
+  for (const ref of [e.expected, ...e.responders, ...targets]) {
+    if (sensor(ref)) refs.add(ref);
+    if (refs.size === 2) break;
+  }
+  return branches.filter(p => refs.has(p.ref));
+}
 function wiringDialog(ref) {
   const rows = [];
+  const event = stops(test())[state.pos];
   for (const part of [mcu, mux, ...branches]) {
-    const role = part === mcu ? "主控" : part === mux ? "上游开关" : channel(part.channel);
-    const links = part === mcu
-      ? [["SCL", part.scl],["SDA", part.sda]]
-      : part === mux
-        ? [["SCL", part.scl],["SDA", part.sda]]
-        : [["SC" + part.channel + " → SCL", part.scl],["SD" + part.channel + " → SDA", part.sda]];
+    const role = part === mcu ? "主控" : part === mux ? "上游开关"
+      : channel(part.channel) + " · " + branchState(event,part).tag;
+    const links = part === mcu || part === mux
+      ? [["SCL",part.scl],["SDA",part.sda]]
+      : [["SC" + part.channel + " → SCL",part.scl],["SD" + part.channel + " → SDA",part.sda]];
+    if (part.straps) links.push(["A2 / A1 / A0", ["A2","A1","A0"].map(k=>part.straps[k]).join(" / ")]);
+    if (part.add0) links.push(["ADD0",part.add0]);
     const row = el("section", "net-row" + (ref === part.ref ? " chosen" : ""),
-      el("strong", "", mono(part.ref), " · ", part.part, span(role, "tag")),
-      el("p", "mono", part === mcu ? "I²C" : hex(part.address)));
+      el("strong", "", mono(part.ref), " · ", part.part, span(role, "tag")));
+    if (part !== mcu) row.append(span("设备地址"),mono(hex(part.address)));
     for (const [pin, net] of links) row.append(span(pin, "mono"), mono(net));
     rows.push(row);
   }
   showDialog("网表接线", el("p", "small", "主控显示端口，开关与各支路显示网络名。地址均为 7 位。"), ...rows);
+  const selected = $("dialogBody").querySelector(".chosen");
+  if (selected) centerIn($("dialogBody"),selected,true);
 }
 $("wiring").onclick = () => wiringDialog();
 const label = (x, y, value, cls = "") => svg("text", {x,y,class:cls}, String(value));
@@ -35,6 +50,7 @@ function cables(x1, y1, x2, y2, color, direction, via = null) {
     g.append(path(d));
     if (direction) {
       const sign = offset < 0 ? 1 : direction;
+      g.append(svg("path", {d, class:sign === 1 ? "pulse" : "pulse back"}));
       const x = bend ? x2 - 36 : (x1+x2)/2;
       g.append(svg("path", {class:"arrow", d:"M"+(x-sign*4)+" "+(b-4)+" l"+(sign*5)+" 4 l"+(-sign*5)+" 4"}));
     }
@@ -53,9 +69,9 @@ function chip(part, x, y, w, h, labelText, tone, small = false) {
   g.append(svg("rect", {x:l,y:t,width:w,height:h,rx:9,class:"package"}));
   const inset = small ? 12 : 16;
   const right = -l-inset;
-  g.append(label(l+inset, -25, part.ref, "ref"),
+  g.append(label(l+inset, -25, shortRef(part.ref,5), "ref"),
     label(right, -25, part === mcu ? "主控" : hex(part.address), "addr end"),
-    label(l+inset, 4, part.part, "part"),
+    label(l+inset, 4, shortRef(part.part,13), "part"),
     svg("circle", {cx:l+inset+4,cy:29,r:3.5}),
     label(l+inset+15, 29, labelText, "role"));
   g.append(svg("title", {}, part.ref+" · "+part.part+" · "+labelText+" · 点击查看接线"));
@@ -75,7 +91,7 @@ function branchState(e, part) {
   const open = (e.mask >> part.channel) & 1;
   if (reply) {
     const multiple = e.responders.length > 1;
-    const ok = !multiple && target && e.status === 0;
+    const ok = !multiple && target && !fail(e);
     return {tone:ok ? "hit" : "fault", tag:multiple ? (target ? "目标 · 应答" : "共同应答")
       : (ok ? "命中目标" : "实际应答"), direction:isRead(e) ? -1 : 1};
   }
@@ -84,29 +100,31 @@ function branchState(e, part) {
   return {tone:"off", tag:target ? "目标 · 断开" : "未选通"};
 }
 function drawCircuit(e) {
-  const small = phone.matches && branches.length === 2;
-  const h = small ? 294 : Math.max(2, branches.length)*145+8;
+  const pair = focusedPair(e);
+  $("subset").hidden = pair.length === branches.length;
+  $("subset").textContent = "图示 " + pair.length + "/" + branches.length + " 颗";
+  const small = phone.matches;
+  const h = small ? 294 : 298;
   const cy = h/2;
   const diagram = svg("svg", {viewBox:"0 0 "+(small?350:860)+" "+h,
     role:"group", "aria-label":"当前事务的访问路径", class:small ? "compact" : "wide"});
   const bus = e.check ? "off" : fail(e) ? "fault" : "hit";
-  const dir = e.check ? 0 : isRead(e) && e.responders.length ? -1 : 1;
+  const dir = e.check || !e.responders.length ? 0 : isRead(e) ? -1 : 1;
   const switchLabel = e.responders.includes(mux.ref) ? "开关应答" : "总线开关";
   const nodes = [];
   if (small) {
     diagram.append(cables(139,57,211,57,bus,dir), label(175,31,mcu.scl,"wire"),
       label(175,84,mcu.sda,"wire"));
-    nodes.push(chip(mcu,72,57,134,100,"主控接口","cpu",true),
+    nodes.push(chip(mcu,72,57,134,100,"I²C 接口","cpu",true),
       chip(mux,278,57,134,100,switchLabel,"mux",true));
   } else {
-    const n = Math.max(2,branches.length);
     diagram.append(cables(204,cy,337,cy,bus,dir),
       label(270,cy-30,mcu.scl+" · SCL","wire"),
       label(270,cy+31,mcu.sda+" · SDA","wire"));
     nodes.push(chip(mcu,117,cy,174,114,"I²C 接口","cpu"),
-      chip(mux,417,cy,160,Math.max(134, n*44+20),switchLabel,"mux"));
+      chip(mux,417,cy,160,134,switchLabel,"mux"));
   }
-  branches.forEach((part,i) => {
+  pair.forEach((part,i) => {
     const {tone,tag,direction} = branchState(e,part);
     if (small) {
       const x = i ? 278 : 72;
@@ -123,7 +141,7 @@ function drawCircuit(e) {
       diagram.append(g, label(x+34,166,channel(part.channel),"wire "+tone));
       nodes.push(chip(part,x,237,134,100,tag,tone,true));
     } else {
-      const j = i-(branches.length-1)/2;
+      const j = i-(pair.length-1)/2;
       const dest = cy+j*145;
       diagram.append(cables(497,cy+j*44,669,dest,tone,direction,589-Math.abs(j)*13),
         label(632,dest-30,channel(part.channel),"wire "+tone));
@@ -132,10 +150,6 @@ function drawCircuit(e) {
   });
   diagram.append(...nodes);
   $("diagram").replaceChildren(diagram);
-  if (branches.length > 2) {
-    const selected = diagram.querySelector(".probe.fault, .probe.hit, .probe.target");
-    if (selected) centerIn($("diagram"), selected, true);
-  }
 
   const bits = el("div", "bits");
   for (let i=7; i>=0; --i) {
@@ -148,5 +162,5 @@ function drawCircuit(e) {
   value.title = "事务前 " + hex(e.mask_before ?? e.mask) + "，事务后 " + hex(e.mask);
   const desc = span(route(e.mask),"mono");
   desc.title = desc.textContent;
-  $("mask").replaceChildren(span(mux.ref + " 控制字"), value, bits, desc);
+  $("mask").replaceChildren(span(shortRef(mux.ref,5) + " 控制字"), value, bits, desc);
 }
