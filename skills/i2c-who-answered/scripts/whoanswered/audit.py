@@ -48,18 +48,29 @@ def _additional_checks(fw, top, targets) -> dict:
     for title, raw in [("同温异源", (352, 352)), ("带符号温度", (-1, -400))]:
         c = replay(fw, top, targets, [[0, 1, 0]], Conditions(raw=raw))[0]
         checks.append({"test": title, "verdict": c["verdict"]})
-    # Write NACK is intentional: the caller must propagate the error at step 1,
-    # never consume a stale sample, and really select again on the retry.
-    fault = replay(fw, top, targets, [[0, 1, 1]], Conditions(fail_select=1))[0]
-    start, failed, retry = fault["results"]
-    continued = any(e["step"] == 1 and e["op"] in ("mem_read", "rx") for e in fault["events"])
-    recovered = (start["verdict"] == retry["verdict"] == "PASS" and not continued
-                 and failed["verdict"] == "NO_ACK" and failed["status"] != 0)
-    checks.append({"test": "第二次选通 NACK 后重试", "verdict": "PASS" if recovered else "RECOVERY_FAILED"})
+    # The fixture contract is fail-fast on a NACK and retry on the next call.
+    # A switch status read before the failed write is legal. A sample read
+    # *after* that failure could silently consume data from the old channel.
+    def recovery(title, conditions, injection):
+        case = replay(fw, top, targets, [[0, 1, 1]], conditions)[0]
+        start, failed, retry = case["results"]
+        events = [e for e in case["events"] if e["step"] == 1]
+        pos = next((i for i, e in enumerate(events) if e["verdict"] == "NO_ACK"
+                    and e.get("injected") == injection), None)
+        recovered = (pos is not None and start["verdict"] == retry["verdict"] == "PASS"
+                     and failed["verdict"] == "NO_ACK" and failed["status"] != 0
+                     and not any(e["op"] in ("mem_read", "rx")
+                                 and (e["address"] >> 1) != top["mux"]["address"]
+                                 for e in events[pos + 1:]))
+        checks.append({"test": title, "verdict": "PASS" if recovered else "RECOVERY_FAILED"})
+        return case
+
+    fault = recovery("选通 NACK 后重试", Conditions(fail_select_step=1), "select")
+    read_fault = recovery("读温度 NACK 后重试", Conditions(fail_read_step=1), "read")
     return {
-        "mode": "长度 1–4 全排列（可重复）· 同温 · 负温 · 选通失败恢复",
+        "mode": "长度 1–4 全部顺序 · 同温 · 负温 · 选通与读取失败恢复",
         "passed": sum(t["verdict"] == "PASS" for t in checks), "total": len(checks),
-        "checks": checks, "fault_injection": fault,
+        "checks": checks, "fault_injection": fault, "read_fault": read_fault,
     }
 
 

@@ -18,10 +18,15 @@ class Planning(unittest.TestCase):
         self.assertEqual(check_plan(self.plan, self.data).targets, ["IC5", "IC2"])
         self.assertEqual(mapping("left IC2, right IC5", self.top), ["IC2", "IC5"])
         self.assertEqual(mapping("右IC2左IC5", self.top), ["IC5", "IC2"])
+        for phrase in ("Left IC2 and Right IC5.", "左 IC2、右 IC5",
+                       "左侧应读 IC2，右侧应读 IC5，右侧也读到了 IC2。能修复吗？"):
+            self.assertEqual(mapping(phrase, self.top), ["IC2", "IC5"])
 
     def test_ambiguity(self):
         for intent in ("左 IC5", "左 IC5，右 IC5", "左 IC5，左 IC2，右 IC2", "左 IC2 或 IC5，右 IC5",
-                       "左侧不是 IC2，右侧 IC5", "左右接 IC2 和 IC5", "左侧 IC20，右侧 IC5"):
+                       "左侧不是 IC2，右侧 IC5", "左右接 IC2 和 IC5", "左侧 IC20，右侧 IC5",
+                       "左 IC5？右 IC2？", "左 IC5，右 IC2，实际对应关系待确认",
+                       "left IC5, right IC2. Not sure.", "左侧读到了 IC2，右侧实际读 IC5"):
             with self.subTest(intent=intent), self.assertRaises(Clarify):
                 mapping(intent, self.top)
         with self.assertRaises(Clarify):

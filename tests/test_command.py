@@ -1,6 +1,7 @@
 """Exercise host hand-off, no-write boundaries and complete tool invocations."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -29,6 +30,21 @@ class CommandTests(unittest.TestCase):
     def cli(self, *args):
         return subprocess.run([sys.executable, "-X", "utf8", str(WHO), *map(str, args)],
                               cwd=self.work, capture_output=True, encoding="utf-8", timeout=25)
+
+    def test_reserve_new_folder_even_before_files_are_written(self):
+        from who import new_folder
+
+        path = self.work / "unused"
+        self.assertEqual(new_folder(path), path)
+        self.assertEqual(new_folder(path), self.work / "unused-1")
+
+    def test_json_uses_utf8_even_when_redirected_on_chinese_windows(self):
+        args = [sys.executable, str(WHO), "check", "--netlist", self.net, "--source", self.code,
+                "--entry", "read_temperature", "--targets", "IC2", "IC5", "--out", "实验"]
+        run = subprocess.run(args, cwd=self.work, capture_output=True, timeout=25,
+                             env=dict(os.environ, PYTHONIOENCODING="gbk"))
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertIn("实验", json.loads(run.stdout)["report"])
 
     def test_ambiguous_does_not_compile(self):
         args = ["agent", "--mailbox", "inbox", "--intent", "没有指定左右", "--repair",

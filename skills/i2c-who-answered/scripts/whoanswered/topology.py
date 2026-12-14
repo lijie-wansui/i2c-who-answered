@@ -136,9 +136,9 @@ def extract(doc: dict) -> dict:
 
     pins = (gpio(upstream[0]), gpio(upstream[1]))
     if cpu.name.upper().startswith("STM32F103") and pins not in (
-        ("PB7", "PB6"), ("PB9", "PB8"), ("PB11", "PB10")
+        ("PB7", "PB6"), ("PB9", "PB8")
     ):
-        raise TopologyError(f"{cpu.ref} SDA/SCL 对应 {pins}，不符合支持的 STM32F103 硬件 I2C 引脚对")
+        raise TopologyError(f"{cpu.ref} SDA/SCL 对应 {pins}，不符合 STM32F103 的 I2C1 引脚对")
     mcu = dict(cpu.info(), sda=pins[0], scl=pins[1])
     mux = dict(switch.info(), address=mux_addr, sda=upstream[0], scl=upstream[1],
                straps={f"A{i}": switch.net(f"A{i}") for i in range(3)})

@@ -39,6 +39,17 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual([(s["ref"], s["channel"]) for s in top["sensors"]], [("IC2", 2), ("IC5", 7)])
         self.assertEqual(top["mcu"]["sda"], "PB7")
 
+    def test_f103_only_accepts_i2c1_pairs(self):
+        for scl, sda in [("PB8", "PB9"), ("PB10", "PB11")]:
+            doc = fixture()
+            pins = doc["components"]["cpu"]["pinInfoMap"]
+            pins[0]["name"], pins[1]["name"] = scl, sda
+            if scl == "PB8":
+                self.assertEqual(extract(doc)["mcu"]["sda"], sda)
+            else:
+                with self.assertRaisesRegex(TopologyError, "I2C1"):
+                    extract(doc)
+
     def test_all_four_straps(self):
         doc = fixture()
         for i, net in enumerate(["lo", "hi", "r", "q"]):

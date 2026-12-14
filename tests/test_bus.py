@@ -30,7 +30,7 @@ class BusTests(unittest.TestCase):
         self.assertEqual(case["events"][-1]["responders"], ["IC2"])
 
     def test_switch_control_and_nack(self):
-        bus = self.bus(fail_select=1)
+        bus = self.bus(fail_select_step=1)
         self.assertEqual(bus.exchange(transaction())["status"], 1)
         self.assertEqual(bus.events[-1]["verdict"], "NO_ACK")
         self.assertEqual(bus.exchange(transaction(0xEA, "tx", [128, 4]))["status"], 0)

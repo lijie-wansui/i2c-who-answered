@@ -27,7 +27,9 @@ def temperature_bytes(raw: int) -> list[int]:
 class Conditions:
     # Fixture stimuli, never presented as observations from physical devices.
     raw: tuple[int, int] = (360, 419)
-    fail_select: int | None = None  # zero-based switch write; NACK leaves the old channel active
+    # Inject once, on the first matching operation in the specified sample.
+    fail_select_step: int | None = None
+    fail_read_step: int | None = None
 
 
 class Bus:
@@ -38,7 +40,7 @@ class Bus:
         self.sequence = sequence
         self.conditions = conditions
         self.mask = 0
-        self.select_count = 0
+        self.injected = set()
         self.events = []
         self.sensors = {s["ref"]: s for s in topology["sensors"]}
         if len(targets) != 2 or len(set(targets)) != 2 or not set(targets) <= self.sensors.keys():
@@ -59,6 +61,7 @@ class Bus:
         before = self.mask
         responders = []
         reply = []
+        injected = None
         verdict, detail, status = "PASS", "", OK
         addr = hal_addr >> 1  # the STM32 HAL supplies the R/W bit
         if not 0 <= hal_addr <= 0xFF or hal_addr in {
@@ -68,8 +71,9 @@ class Bus:
             detail = f"HAL 地址参数为 0x{hal_addr:X}，核对是否将 7 位地址左移一位"
         elif addr == mux["address"]:
             if op == "tx" and transaction["data"]:
-                self.select_count += 1
-                if self.conditions.fail_select == self.select_count - 1:
+                if step == self.conditions.fail_select_step and "select" not in self.injected:
+                    injected = "select"
+                    self.injected.add(injected)
                     verdict, status = "NO_ACK", ERROR
                     detail = "注入开关写入 NACK，保持上次通道状态"
                 else:
@@ -89,6 +93,13 @@ class Bus:
             if not responders:
                 verdict, status = "NO_ACK", ERROR
                 detail = f"掩码 0x{self.mask:02X} 下没有可见的 0x{addr:02X} 传感器"
+            elif (op in READ and step == self.conditions.fail_read_step
+                  and "read" not in self.injected and responders == [expected]):
+                injected = "read"
+                self.injected.add(injected)
+                responders = []
+                verdict, status = "NO_ACK", ERROR
+                detail = f"注入 {expected} 读取 NACK，选通状态不变"
             elif not self._known_operation(transaction):
                 verdict, status = "UNSUPPORTED", ERROR
                 detail = "仅支持普通模式 TMP102 温度寄存器 0x00 的两字节读取或指针写入"
@@ -113,6 +124,8 @@ class Bus:
                     detail = f"{expected} 是唯一可应答的传感器"
         event = dict(transaction, mask_before=before, mask=self.mask, expected=expected,
                      responders=responders, status=status, reply=reply, verdict=verdict, detail=detail)
+        if injected:
+            event["injected"] = injected
         self.events.append(event)
         return {"status": status, "data": reply}
 

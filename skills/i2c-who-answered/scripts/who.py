@@ -37,7 +37,7 @@ def parse_args(argv):
             continue
         cmd.add_argument("--source", type=Path, required=True, help="可信的单文件采集 C 代码，将在主机编译运行")
         cmd.add_argument("--cc", default="gcc", help="主机 C 编译器，默认 gcc")
-        cmd.add_argument("--out", type=Path, default=Path("out/run"), help="输出目录，非空时自动加序号")
+        cmd.add_argument("--out", type=Path, default=Path("out/run"), help="输出目录，已存在时自动加序号")
         if name == "check":
             cmd.add_argument("--entry", required=True, help="实际 C 入口函数名")
             cmd.add_argument("--targets", nargs=2, required=True, metavar=("LEFT", "RIGHT"), help="左右位号")
@@ -53,8 +53,9 @@ def parse_args(argv):
 
 
 def new_folder(path: Path) -> Path:
-    if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
-        return path
+    # Reserve even empty output names atomically for concurrent runs.
+    if not path.name or path.name == "..":
+        raise ValueError("请为输出选择独立的新目录名")
     for index in range(1000):
         dest = path if not index else path.with_name(f"{path.name}-{index}")
         try:
@@ -141,4 +142,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     raise SystemExit(main())
